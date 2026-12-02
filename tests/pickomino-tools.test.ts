@@ -73,14 +73,14 @@ describe('bga_pickomino_advise (pure maths)', () => {
 describe('bga_pickomino_roll', () => {
   const args = { table_id: TABLE_ID, lastop: 42 };
 
-  it('phase 1 previews (ranked flag, framework-derived caveat) and sends nothing', async () => {
+  it('phase 1 previews (ranked flag, no caveat: RollDice is live-verified) and sends nothing', async () => {
     const t = await setup(routes());
     const first = parseToolResult<Preview>(await t.harness.callTool('bga_pickomino_roll', args));
     expect(first.status).toBe('confirmation-required');
     const shown = JSON.stringify(first.preview);
     expect(shown).toContain('"ranked":false');
     expect(shown).toContain('Pickomino');
-    expect(shown).toMatch(/not yet been seen to work live/);
+    expect(first.preview).not.toHaveProperty('caveat');
     expect(moves(t.transport)).toEqual([]);
   });
 
@@ -166,7 +166,7 @@ describe('bga_pickomino_take_tile', () => {
 });
 
 describe('descriptions', () => {
-  it('every Pickomino tool warns about ranked play; every move says its shape is not yet live-verified', async () => {
+  it('every Pickomino tool warns about ranked play; every move says it is live-verified and mentions lastop', async () => {
     const t = await setup({});
     const tools = (await t.harness.client.listTools()).tools.filter((x) => x.name.startsWith('bga_pickomino_'));
     expect(tools.map((x) => x.name).sort()).toEqual([
@@ -180,7 +180,7 @@ describe('descriptions', () => {
       expect(tool.description, tool.name).toMatch(/RANKED/);
       expect(tool.description, tool.name).toMatch(/unranked/);
       if (tool.name !== 'bga_pickomino_advise' && tool.name !== 'bga_pickomino_play_recommended') {
-        expect(tool.description, tool.name).toMatch(/NOT yet live-verified/);
+        expect(tool.description, tool.name).toMatch(/Live-verified/);
         expect(tool.description, tool.name).toMatch(/lastop/);
       }
     }

@@ -10,7 +10,7 @@
 //   DADI     0,<face>,<face>,…          a roll of the remaining dice (6 = worm)
 //   PRESI    0,<slot>,<face>…,<sum>,<face>   dice of one face kept (one entry per die)
 //   SHOW     0,<seat>,<tile>,<from>     a tile goes on a seat's stack; <from> is the grill
-//                                       tile, or -<seat no> when taken from that seat
+//                                       tile (21-36), or the seat number it was stolen from
 //   SHOW     0,<tile>,<tile>,-<seat>    a bust: the seat's top tile goes back on the grill
 //   SHOW     0,<pos>,<value>            display only (a grill spot or a stack top); 0 = empty.
 //                                       A grill spot set to 0 means the tile left the grill.
@@ -107,11 +107,12 @@ export function pickominoPosition(gd: Record<string, unknown>): PickominoPositio
             grill.add(tile);
           } else {
             const to = idOf(pos);
-            if (from < 0) {
-              const owner = idOf(-from);
-              if (owner) stacks[owner]?.pop();
-            } else {
+            if (from > 20) {
               grill.delete(tile);
+            } else {
+              // A steal: <from> is the owner's seat number.
+              const owner = idOf(Math.abs(from));
+              if (owner) stacks[owner]?.pop();
             }
             if (to) (stacks[to] ??= []).push(tile);
           }

@@ -1,8 +1,7 @@
-// Pickomino tools: a pure-maths advisor and three confirm-gated moves.
-//
-// No Pickomino gamedatas has been captured yet (docs/PLAN.md), so the advisor
-// takes the position as explicit input and never reads the table, and the
-// moves pass their arguments through raw. The action names and arguments come
+// Pickomino tools: a pure-maths advisor, three confirm-gated moves and an
+// autoplay move that reads the position from the game's op log
+// (../games/pickomino-state.ts). Its three actions were verified live by a
+// whole hot-seat game on 2026-12-01. The action names and arguments come
 // from the game's own BGA client bundle — `RollDice {lastop}`,
 // `getadie {die, lastop}`, `getatile {from, pid, lastop}` — and are sent with
 // the shared framework action shape in ./moves.ts. `lastop` is the id of the
@@ -19,7 +18,7 @@ import { isRanked, stateName } from '../tables.js';
 import { RANKED_WARNING } from '../view.js';
 import { bgaMeta } from './hints.js';
 import { tableIdArg } from './common.js';
-import { FRAMEWORK_DERIVED, GATE, gatedMove, moveAnnotations, readGameTable, refuseIfNotMyTurn, stateNote } from './moves.js';
+import { GATE, gatedMove, moveAnnotations, readGameTable, refuseIfNotMyTurn, stateNote } from './moves.js';
 
 const GAME = { name: 'pickomino', label: 'Pickomino' };
 
@@ -98,8 +97,8 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
   );
 
   const moveDescription = (what: string) =>
-    `${what} ${LASTOP_NOTE} ${FRAMEWORK_DERIVED} The preview says whether the table is ranked. ` +
-    `${RANKED_WARNING} ${GATE}`;
+    `${what} ${LASTOP_NOTE} Live-verified by a whole hot-seat game (2026-12-01). The preview says whether the table ` +
+    `is ranked. ${RANKED_WARNING} ${GATE}`;
 
   /** Read the table, refuse another game or someone else's turn. */
   const plan = async (tableId: number, given: number | string | undefined) => {
@@ -131,6 +130,7 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
       const { p, op } = await plan(table_id, lastop);
       return gatedMove(client, ctx, {
         tool: 'bga_pickomino_roll',
+        verified: true,
         gameLabel: GAME.label,
         action: 'RollDice',
         summary: `Roll the dice at Pickomino table ${p.ref.tableId}`,
@@ -150,14 +150,13 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
       title: 'Pickomino: keep a face',
       description: moveDescription(
         'Keep dice in your Pickomino turn at a Board Game Arena table (action getadie): BGA keeps every die of ' +
-          'the chosen face. `die` is passed as BGA\'s client sends it (expected to be the face, 1-6 with 6 = ' +
-          'worm). bga_pickomino_advise ranks the faces.',
+          'the chosen face. `die` is the face, 1-6 with 6 = worm. bga_pickomino_advise ranks the faces.',
       ),
       annotations: moveAnnotations('Pickomino: keep a face'),
       _meta: bgaMeta('change', { aliases: ['pickomino keep', 'keep worms', 'take dice'] }),
       inputSchema: z.object({
         table_id: tableIdArg,
-        die: rawArg('The die to keep, as BGA\'s client sends it (expected: the face, 1-6, 6 = worm).'),
+        die: rawArg('The face to keep, 1-6 (6 = worm).'),
         lastop: lastopArg,
         confirmToken: confirmTokenParam,
       }),
@@ -167,6 +166,7 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
       const label = String(die) === '6' ? 'Keep the worms (die 6)' : `Keep die ${die}`;
       return gatedMove(client, ctx, {
         tool: 'bga_pickomino_take_die',
+        verified: true,
         gameLabel: GAME.label,
         action: 'getadie',
         summary: `${label} at Pickomino table ${p.ref.tableId}`,
@@ -186,15 +186,16 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
       title: 'Pickomino: take a tile',
       description: moveDescription(
         'Stop and take a tile in your Pickomino turn at a Board Game Arena table (action getatile): from the ' +
-          'grill, or an opponent\'s top tile. `from` and `pid` are passed exactly as BGA\'s client sends them ' +
-          '(`pid` = the player whose tile it is). bga_pickomino_advise says which tile your sum reaches.',
+          'grill (`from` = the tile, 21-36, `pid` = 0), or another player\'s top tile (`from` = that player\'s ' +
+          'position counted on from yours, 1 = the next seat; `pid` = their player id). bga_pickomino_advise says ' +
+          'which tile your sum reaches; bga_pickomino_play_recommended works this out itself.',
       ),
       annotations: moveAnnotations('Pickomino: take a tile'),
       _meta: bgaMeta('change', { aliases: ['pickomino take tile', 'steal tile', 'stop and take'] }),
       inputSchema: z.object({
         table_id: tableIdArg,
-        from: rawArg('Where the tile is taken from, as BGA\'s client sends it.'),
-        pid: rawArg('The player id BGA\'s client sends with the tile (the tile\'s owner for a steal).'),
+        from: rawArg('The grill tile (21-36), or for a steal the owner\'s position counted on from yours (1 = next seat).'),
+        pid: rawArg('0 for a grill tile; for a steal, the owner\'s player id.'),
         lastop: lastopArg,
         confirmToken: confirmTokenParam,
       }),
@@ -203,6 +204,7 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
       const { p, op } = await plan(table_id, lastop);
       return gatedMove(client, ctx, {
         tool: 'bga_pickomino_take_tile',
+        verified: true,
         gameLabel: GAME.label,
         action: 'getatile',
         summary: `Take a tile (from ${from}, pid ${pid}) at Pickomino table ${p.ref.tableId}`,
@@ -280,7 +282,7 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
         // BGA's client sends a steal as the owner's position counted on from the player (1 = next seat).
         const n = pos.seats.length;
         const rel = owner.no < seat.no ? n - seat.no + owner.no : owner.no - seat.no;
-        return move({ action: 'getatile', gameArgs: { from: rel, pid: owner.id }, label: `Stop and steal tile ${stop.tile} from another player`, why, verified: false });
+        return move({ action: 'getatile', gameArgs: { from: rel, pid: owner.id }, label: `Stop and steal tile ${stop.tile} from another player`, why, verified: true });
       };
 
       if (state === 'playerTurn') {

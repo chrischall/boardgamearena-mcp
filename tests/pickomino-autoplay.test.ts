@@ -116,7 +116,7 @@ describe('bga_pickomino_play_recommended', () => {
     ]);
     const { first, sent } = await play(gdAt('diceortile', HS, op));
     expect(first!.preview.move).toMatch(/steal|from/i);
-    expect(first!.preview).toHaveProperty('caveat');
+    expect(first!.preview).not.toHaveProperty('caveat');
     const q = query(sent[0]!.path);
     expect([q.get('from'), q.get('pid')]).toEqual(['1', USER_ID]);
   });

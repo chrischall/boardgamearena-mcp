@@ -62,6 +62,19 @@ describe('pickominoPosition (from the op log)', () => {
     });
   });
 
+  it('a steal moves the owner\'s top tile onto the taker (SHOW 0,<taker>,<tile>,<owner seat>, seen live)', () => {
+    // After op 52 seat 2 holds [28]; seat 1 steals it.
+    const op = {
+      ...upTo(52),
+      '53': { op_id: '53', op_op: 'START', op_args: '0,1', op_player: '0' },
+      '54': { op_id: '54', op_op: 'SHOW', op_args: '0,1,28,2', op_player: '0' },
+      '55': { op_id: '55', op_op: 'SHOW', op_args: '0,2,0', op_player: '0' },
+    };
+    const p = pickominoPosition({ op });
+    expect(p.stacks).toEqual({ '1000009': [29, 27, 28], '1000001': [] });
+    expect(p.grill).not.toContain(28);
+  });
+
   it('an empty or missing op log is an empty position, not a throw', () => {
     expect(pickominoPosition({}).seats).toEqual([]);
   });

@@ -87,13 +87,16 @@ tool refuses when it is clearly someone else's turn. If a move gets no answer fr
 the result's status is `unknown`: the move may have been played. Re-read the table with
 `bga_get_game_state` before you try again.
 
-**Which moves are live-verified.** The request format was verified live on 2026-12-01
-by a whole Can't Stop game, played by `bga_cantstop_play_recommended` (130 moves:
-dice choices and continue / stop). Confirming a bust, and every Pickomino, Downforce
-and generic action, still come only from each game's client code: make your first one
-at a friendly / unranked table, then check the game page.
-Pickomino's moves take a `lastop` argument, the id of the last operation BGA's client
-processed. Where BGA exposes it is not verified yet, so the tools take it explicitly.
+**Which moves are live-verified.** On 2026-12-01 two whole hot-seat games verified the
+request format and these moves: Can't Stop's dice choices and continue / stop (130
+moves, `bga_cantstop_play_recommended`), and Pickomino's roll, keep, take a grill tile
+and steal (`bga_pickomino_play_recommended`). Confirming a Can't Stop bust, every
+Downforce action and the generic action still come only from each game's client code:
+make your first one at a friendly / unranked table, then check the game page.
+
+**Hot seat.** At a hot-seat table, the move tools play whichever of your seats is to move
+(BGA's `testuser`), and `bga_wait_for_turn` counts every one of them as your turn.
+Pickomino's moves fill in `lastop` (the last game operation) from the table.
 
 Reads return player names, table options and game-log text written by other players.
 They come back inside an untrusted-data envelope.
