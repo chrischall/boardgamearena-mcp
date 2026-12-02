@@ -18,7 +18,8 @@
     "board-games",
     "cantstop",
     "pickomino",
-    "downforce"
+    "downforce",
+    "6-nimmt"
   ],
   "type": "module",
   "bin": {

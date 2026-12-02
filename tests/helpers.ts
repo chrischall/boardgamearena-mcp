@@ -6,6 +6,7 @@ import { registerTableTools } from '../src/tools/tables.js';
 import { registerCantStopTools } from '../src/tools/cantstop.js';
 import { registerPickominoTools } from '../src/tools/pickomino.js';
 import { registerDownforceTools } from '../src/tools/downforce.js';
+import { registerSechsnimmtTools } from '../src/tools/sechsnimmt.js';
 import { registerPerformActionTool } from '../src/tools/perform-action.js';
 import { registerAutoplayTools } from '../src/tools/autoplay.js';
 
@@ -77,6 +78,7 @@ export const ALL_REGISTRARS = [
   registerCantStopTools,
   registerPickominoTools,
   registerDownforceTools,
+  registerSechsnimmtTools,
   registerPerformActionTool,
   registerAutoplayTools,
 ];

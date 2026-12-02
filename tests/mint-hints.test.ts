@@ -33,6 +33,10 @@ const EXPECTED_INTENT: Record<string, string> = {
   bga_downforce_move_car: 'change',
   bga_downforce_decline_move: 'change',
   bga_downforce_choose: 'change',
+  bga_sechsnimmt_advise: 'lookup',
+  bga_sechsnimmt_play_card: 'change',
+  bga_sechsnimmt_take_row: 'change',
+  bga_sechsnimmt_play_recommended: 'change',
   bga_perform_action: 'change',
 };
 

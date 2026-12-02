@@ -1,6 +1,6 @@
 ---
 name: boardgamearena-mcp
-description: This skill should be used when the user asks about their Board Game Arena (boardgamearena.com, BGA) games through the boardgamearena-mcp server's bga_* tools. Triggers on "my BGA games", "Board Game Arena", "is it my turn", "Can't Stop", "Pickomino", "Downforce", or a BGA table link.
+description: This skill should be used when the user asks about their Board Game Arena (boardgamearena.com, BGA) games through the boardgamearena-mcp server's bga_* tools. Triggers on "my BGA games", "Board Game Arena", "is it my turn", "Can't Stop", "Pickomino", "Downforce", "6 nimmt!", or a BGA table link.
 ---
 
 # Board Game Arena (boardgamearena-mcp)
@@ -72,6 +72,19 @@ when a table is ranked.
   destination is a path's last space.
 - Live-verified: bid / pass, speed card, move car, joker and bet colours. The
   other choices and the decline keep the "not yet live-verified" caveat.
+
+## 6 nimmt! (`sechsnimmt`)
+
+- `bga_sechsnimmt_advise {hand, rows, players, seen?}` — pure maths, no table
+  read: each card in your hand ranked by the bullheads it is expected to take
+  this turn (certain as a row's sixth card or below every row; otherwise the
+  chance enough opponent cards land in front of it). Standard rules only.
+- Moves, confirm-gated: `bga_sechsnimmt_play_card {card}` (the card's number;
+  the tool sends its card id), `bga_sechsnimmt_take_row {row}` (1-4).
+- Whole turns: `bga_wait_for_turn {table_id}` → `bga_sechsnimmt_play_recommended
+  {table_id}` (preview, then repeat with `confirmToken`). Refused on ranked tables
+  and in the professional variant's row choice. Playing a card and taking a row
+  are live-verified (a whole game, 2026-12-01).
 
 ## Any game
 

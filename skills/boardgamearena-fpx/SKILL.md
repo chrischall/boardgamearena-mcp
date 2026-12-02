@@ -1,6 +1,6 @@
 ---
 name: boardgamearena-fpx
-description: Read and play your Board Game Arena (boardgamearena.com, BGA) games from a shell — the tables you are playing, one table's record (ranked or not, players, progression), a game's live state (current state, whose turn, the choices on offer, scores, the game's own fields such as Can't Stop's columns), and the game log — through your signed-in BGA browser tab with the fpx CLI; plus confirm-gated move submission (preview first, send only after the user says yes) for Can't Stop, Pickomino, Downforce or any game's action. Use when asked about Board Game Arena, BGA tables, whose turn it is, a Can't Stop / Pickomino / Downforce game, or to make a move at a friendly / unranked BGA table.
+description: Read and play your Board Game Arena (boardgamearena.com, BGA) games from a shell — the tables you are playing, one table's record (ranked or not, players, progression), a game's live state (current state, whose turn, the choices on offer, scores, the game's own fields such as Can't Stop's columns), and the game log — through your signed-in BGA browser tab with the fpx CLI; plus confirm-gated move submission (preview first, send only after the user says yes) for Can't Stop, Pickomino, Downforce, 6 nimmt! or any game's action. Use when asked about Board Game Arena, BGA tables, whose turn it is, a Can't Stop / Pickomino / Downforce / 6 nimmt! game, or to make a move at a friendly / unranked BGA table.
 ---
 
 # Board Game Arena via fpx
