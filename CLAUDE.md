@@ -1,0 +1,68 @@
+# CLAUDE.md — boardgamearena-mcp
+
+Board Game Arena MCP. It follows the fetchproxy archetype with a full bridge: every request
+rides the user's signed-in `boardgamearena.com` tab, because BGA has no player API
+and its session (cookies plus request token) lives in the browser. Its scope is
+**advice plus confirm-gated moves** for Can't Stop, Pickomino and Downforce, plus
+generic reads and a generic action tool.
+
+## What is true only of this repo
+
+- **Ranked play (owner decision 2026-12-01).** BGA treats outside assistance in
+  ranked games as cheating. `RANKED_WARNING` (src/view.ts) must appear in the
+  description of every advisor, `bga_get_game_state` and every move tool.
+  `tests/docs.test.ts` enforces this for any new tool. Every move preview carries
+  `ranked` and `ranked_note` (`rankedNote` in src/tools/moves.ts). `unranked: "0"`
+  means ranked, and a missing flag is treated as ranked.
+- **Request token.** Every XHR sends `X-Request-Token` (scraped from
+  `requestToken: '…'` on `/gameinprogress`) plus `X-Requested-With`. The user id
+  comes from the same page. `src/client.ts` reads the page once (single-flight).
+  It re-reads the page and retries exactly once on 401/403, on an HTML answer, or
+  on an envelope error that mentions "token". A page with no token means the
+  browser is signed out (`BgaSessionError`). Never log or return the token.
+- **Envelope and PHP maps.** A JSON answer is `{status: 1, data}` on success and
+  `{status: "0", error}` on failure. PHP sends an empty map as `[]` and a
+  `0..n-1`-keyed map as a list. `phpAssoc` handles both, and `data.tables` is
+  normalised in the client. Can't Stop `columns` can be `["8"]`.
+- **Listing tables needs `status`.** `tableinfos.html` without `status=play`
+  times out server-side.
+- **Game URLs use the table's `gameserver`.** The path is
+  `/<gameserver>/<game>/<game>/…`. On the wrong server it is an error page, so
+  always read the table record first (`gameRefOf`). `gamestate.name` is null:
+  map `gamestate.id` through `gamestates` (`stateName`).
+- **Can't Stop heights count DOWN.** Steps climbed = column length − height, and
+  height 0 means the column is won. This was verified against
+  docs/recon/cantstop-history.json. Don't "fix" it to count up.
+- **Moves are framework-derived, not live-verified.** Each move is a GET
+  `…/<action>.html?<args>&lock=<uuid>&table=<id>&noerrortracking=true`, with the
+  shape taken from BGA's `ly_studio.js` and the game bundles. `MOVE_CAVEAT` and
+  `FRAMEWORK_DERIVED` say so. Remove them only after a live move has been seen
+  to work, and update docs/BGA-API.md at the same time. Pickomino's `lastop` is
+  an explicit argument because its location in gamedatas is unknown.
+  Downforce and Pickomino gamedatas field names are not captured, so pass raw
+  data through and never invent field names.
+- **Every move is `confirmWrite`-gated** (src/tools/moves.ts `gatedMove`). The
+  token binds the request without `lock`, plus the user, the table and
+  `notifications.move_nbr`. A 5xx or timeout after sending is
+  `WriteOutcomeUnknownError` and yields a `status: "unknown"` result, never a
+  blind retry. Adding a move tool means adding it to MOVES in
+  `tests/tool-annotations.test.ts` on purpose.
+- **Context-group hints** (`src/tools/hints.ts`): every tool except the
+  healthcheck is in group `work`. `bga_list_tables` is canonical (whats-new, with
+  a `brief` view). `tests/mint-hints.test.ts` holds the intent table.
+- **Fixtures.** `docs/recon/*.json` are live Can't Stop captures used by tests.
+  `tests/fixtures.ts` and `tests/helpers.ts` use synthetic tokens and ids. Never
+  add a captured response containing real tokens or other players' private data.
+- **Testing.** Never call BGA live from tests or while developing. Use the
+  recon fixtures and `StubTransport` (tests/helpers.ts).
+- Wire reference: `docs/BGA-API.md`. For shell access without the server, use
+  `skills/boardgamearena-fpx/` (`scripts/bga.sh`, profile `bga`).
+
+## Commands
+
+`npm run build` (tsc --noEmit + esbuild bundle) · `npm test` (typecheck + vitest)
+· `npm run typecheck` ·
+`node ~/git/mcp-utils/scripts/audit-annotations.mjs dist/bundle.js --strict`
+(the entry file comes FIRST).
+
+Logging goes to stderr only; stdout is the JSON-RPC channel.

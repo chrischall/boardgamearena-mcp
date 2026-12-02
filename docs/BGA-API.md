@@ -1,0 +1,140 @@
+# Board Game Arena XHR API: what this server relies on
+
+Board Game Arena has no public API for players. The web client calls its own `*.html`
+endpoints, which answer JSON. Every read below was verified live on 2026-12-01
+through a signed-in tab. The Can't Stop captures are in `docs/recon/`. **Moves are
+framework-derived:** they come from BGA's client code and have not yet been sent live
+(see [Moves](#moves--framework-derived-not-yet-sent-live)). Paths are relative to
+`https://boardgamearena.com/`.
+
+## Transport
+
+Every request goes through the fetchproxy bridge (ContextMint Bridge) and runs as a
+same-origin fetch in the user's signed-in tab. The pairing domain is
+`boardgamearena.com` only, and no cookie scopes are needed. The port comes from
+`BGA_WS_PORT` (default 37149).
+
+## Session: request token and user id
+
+- Any signed-in HTML page embeds the request token in inline script:
+  `requestToken: '<15 alnum chars>'`. The client matches it with
+  `requestToken['"]?\s*:\s*['"]([A-Za-z0-9]+)['"]`. The server reads it from
+  `gameinprogress`, which is small and always present.
+- The same page carries the signed-in user id as `'user_id': '<digits>'`. It is
+  also the `current_player_id` global.
+- Every XHR sends `X-Request-Token: <token>` and `X-Requested-With: XMLHttpRequest`.
+- **Signed out**: the page has no token.
+- The token is read once per process (single-flight). The server re-reads it and
+  retries exactly once after any of: HTTP 401/403, an HTML page where JSON was
+  expected (BGA's sign-in page), or a failure envelope whose `error` mentions the
+  token.
+
+## Envelope
+
+- Success: `{"status": 1, "data": …}`.
+- Failure: `{"status": "0", "error": "…", …}`. Treat any status other than 1 as an
+  error and show `error`.
+- PHP's `json_encode` sends an empty associative array as `[]`, and a map keyed
+  exactly `0..n-1` as a list. So `data.tables` can be `[]` when you have no tables,
+  and a Can't Stop column can be `["8"]`, meaning `{"0": "8"}`. The client
+  normalises both (`phpAssoc`).
+
+## Reads
+
+| Purpose | Request | Answer |
+|---|---|---|
+| My tables | `GET tablemanager/tablemanager/tableinfos.html?playersfilter=<userId>&status=play` | `data.tables` (keyed by table id; may be `[]`) + `data.tableorder` |
+| One table | `GET table/table/tableinfos.html?id=<tableId>` | `data` = the table record, plus `result.endgame_reason` once archived (e.g. `didntstart_players_left`) |
+| Game state | `GET <gameserver>/<game>/<game>/gamedatas.html?table=<tableId>` | `data.data` = gamedatas |
+| History | `GET <gameserver>/<game>/<game>/notificationHistory.html?table=<id>&from=0&privateinc=1&history=1` | `data.data[]` = `{move_id, time, data: [{type, log, args}]}` |
+
+- **Always pass `status`** when listing tables. Without it the server times out.
+- **Table record** fields used: `id, game_name, game_id, status ("setup" | "play" |
+  "archive" …), gameserver, unranked ("0" = ranked), max_player,
+  players{id: {fullname, table_order}}, options, progression`. Whose turn it is
+  isn't in the record; read it from the game state.
+- **Game page**: `https://boardgamearena.com/<gameserver>/<game_name>?table=<id>`. On
+  the wrong game server it is an error page, so the server takes `gameserver` from
+  the table record before any game URL.
+- **Gamedatas**: `players{id: {player_id, score, color, name, zombie, eliminated}}`,
+  `playerorder`, `gamestate{id, name?, active_player, args}`,
+  `gamestates{id: {name, type, possibleactions, transitions}}`,
+  `notifications{last_packet_id, move_nbr}`, plus the game's own fields.
+  `gamestate.name` is null, so map `gamestate.id` through `gamestates` to get the
+  name. A `multipleactiveplayer` state type means several players act at once.
+- **History**: `log` is a template with `${arg}` placeholders filled from `args`.
+  `time` is in Unix seconds (UTC).
+
+## Games
+
+| Game | `game_name` | Game id | State captured live |
+|---|---|---|---|
+| Can't Stop | `cantstop` | 11 | yes (`docs/recon/`) |
+| Downforce | `downforce` | 1195 | no |
+| Pickomino | `pickomino` | 2437 | no |
+
+Game client bundles:
+`https://x.boardgamearena.net/data/themereleases/current/games/<game>/<version>/<game>.js`.
+
+### Can't Stop
+
+- **States**: `diceChoice` (id 5, args `{dice: [4 ints], possibleMoves: [3 pairings]}`),
+  `continueChoice` (3), `failConfirm` (8). The game's own states are `diceRoll` 10,
+  `saveProgress` 4, `endTurn` 7, `nextPlayer` 2 and `gameEnd` 99.
+- `possibleMoves[i]` = `{"0": {move: bool, dice: [a, b]}, "1": {move: bool, dice: [c, d]}, both: bool}`.
+  The column is the sum of a pair. With `both: true` there is one option ("progress
+  on X and Y"), sent as side 0. Otherwise each side with `move: true` is its own
+  option. If no option has a move, the roll is a bust (`failConfirm`).
+- `columns` = `{column: {playerId | "0": height}}`. Key `"0"` holds this turn's
+  neutral climbers. **Height counts DOWN** toward the top: steps climbed =
+  length − height, and height 0 means the column is won. Column lengths are
+  2:3, 3:5, 4:7, 5:9, 6:11, 7:13, 8:11, 9:9, 10:7, 11:5, 12:3. In the captured
+  history, the first step on column 6 is height 10, on column 7 it is 12, and on
+  column 8 it is 10.
+- `required_column_count` (3) is the number of columns needed to win.
+
+### Downforce and Pickomino
+
+No live state has been captured. The server passes gamedatas through raw and takes
+ids exactly as given. Don't assume field names.
+
+## Moves — framework-derived, NOT yet sent live
+
+The shape comes from BGA's framework client (`ly_studio.js`) and each game's bundle:
+
+```
+GET <gameserver>/<game>/<game>/<action>.html?<args>&lock=<uuid v4>&table=<tableId>&noerrortracking=true
+```
+
+This uses the same token headers as the reads. Booleans are sent as `true` / `false`.
+An array argument is repeated as `key[]=…`. A fresh `lock` (uuid v4) goes with every
+send, as BGA's client does. The server's confirm token binds everything except the
+`lock`.
+
+| Game | Action | Arguments | Tool |
+|---|---|---|---|
+| Can't Stop | `actDiceChoice` | `combo_id` (0-2, index into `possibleMoves`), `combo_side` (0 or 1; 0 for a `both` option) | `bga_cantstop_choose_dice` |
+| Can't Stop | `actContinueChoice` | `continue` (`true` roll again, `false` stop) | `bga_cantstop_continue` |
+| Can't Stop | `actFailConfirm` | none | `bga_cantstop_confirm_bust` |
+| Pickomino | `RollDice` | `lastop` | `bga_pickomino_roll` |
+| Pickomino | `getadie` | `die`, `lastop` | `bga_pickomino_take_die` |
+| Pickomino | `getatile` | `from`, `pid`, `lastop` | `bga_pickomino_take_tile` |
+| Downforce | `placeAuction` / `passAuction` | `card` / none | `bga_downforce_bid` |
+| Downforce | `placeSpeedCard` | `card_id` | `bga_downforce_play_speed_card` |
+| Downforce | `moveCar` | `color`, `destination`, optional `use_best` | `bga_downforce_move_car` |
+| Downforce | `declineMovement` | none | `bga_downforce_decline_move` |
+| Downforce | `keepPower` | `power` | `bga_downforce_choose` (`power`) |
+| Downforce | `jokerColorchosen` / `betColorchosen` / `colorToRemoveChosen` | `color` | `bga_downforce_choose` (`joker_color` / `bet_color` / `color_to_remove`) |
+| Downforce | `movementOrderChosen` | `order` (e.g. `inverse`) | `bga_downforce_choose` (`movement_order`) |
+| Any | any `<action>` | raw args (`lock`, `table` and `noerrortracking` are refused) | `bga_perform_action` |
+
+- Pickomino's game client sends these through `bgaPerformAction`. `lastop` is the
+  last operation id the client processed (`op_id` in its op logs). Where gamedatas
+  exposes it isn't verified, so the tools take it as an explicit argument.
+- **Outcomes.** A move answers with the same envelope. A refusal envelope or a 4xx
+  means nothing was played, and the error is returned. A 5xx or a bridge timeout
+  after sending is an unknown outcome (`WriteOutcomeUnknownError`): the move may
+  have been played. Re-read the game state; never resend blindly.
+- **First live move**: make it at a friendly / unranked table, then check the game
+  page. Once a move has been seen to work, update this section and the tools'
+  `FRAMEWORK_DERIVED` / `MOVE_CAVEAT` text.
