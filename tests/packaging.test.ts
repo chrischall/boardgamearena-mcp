@@ -80,7 +80,7 @@ describe('packaging', () => {
     expect(market.plugins.map((p) => p.version)).toEqual([pkg.version]);
   });
 
-  it('release-please seeds 0.0.0 and cuts 0.1.0 first, bumping every versioned file', () => {
+  it('release-please cuts 0.1.0 first and keeps its manifest in step with package.json, bumping every versioned file', () => {
     const cfg = read('../release-please-config.json') as {
       packages: Record<string, { 'package-name': string; 'initial-version': string; 'bump-minor-pre-major': boolean; 'extra-files': unknown[] }>;
     };
@@ -88,7 +88,9 @@ describe('packaging', () => {
     expect(root['package-name']).toBe('boardgamearena-mcp');
     expect(root['initial-version']).toBe('0.1.0');
     expect(root['bump-minor-pre-major']).toBe(true);
-    expect(read('../.release-please-manifest.json')).toEqual({ '.': '0.0.0' });
+    // The manifest starts at 0.0.0 and each release PR bumps it with package.json, so pin the pair, not a value.
+    const pkg = read('../package.json') as { version: string };
+    expect(read('../.release-please-manifest.json')).toEqual({ '.': pkg.version });
     const paths = root['extra-files'].map((f) => (typeof f === 'string' ? f : (f as { path: string }).path));
     expect(new Set(paths)).toEqual(
       new Set(['manifest.json', 'server.json', '.claude-plugin/plugin.json', '.claude-plugin/marketplace.json', 'src/version.ts']),
