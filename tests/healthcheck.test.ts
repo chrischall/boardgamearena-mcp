@@ -40,4 +40,16 @@ describe('bga_healthcheck', () => {
     expect(text).toContain('Not signed in to Board Game Arena');
     expect(text).toContain('https://boardgamearena.com');
   });
+
+  it('an anonymous page through the bridge (a token, a negative user_id) is signed out, never "signed in as (unknown id)"', async () => {
+    const anon = `<script>var bgaConfig = { requestToken: 'AnonTok0000000', 'user_id': '-1764660000' };</script>`;
+    h = await harnessFor({ [SESSION_PAGE]: anon });
+    expect(h.client.mode).toBe('bridge');
+    const res = await h.harness.client.callTool({ name: 'bga_healthcheck', arguments: {} });
+    const text = JSON.stringify(res);
+    expect(text).toContain('Not signed in to Board Game Arena');
+    expect(text).toContain('no signed-in user on the page');
+    expect(text).not.toContain('unknown id');
+    expect(text).not.toContain('AnonTok0000000');
+  });
 });

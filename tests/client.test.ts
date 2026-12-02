@@ -33,6 +33,12 @@ describe('extractUserId', () => {
     expect(extractUserId(`{"user_id": "42"}`)).toBe('42');
   });
 
+  it('is undefined for an anonymous visitor (BGA gives them a negative id) or a zero id', () => {
+    expect(extractUserId(`'user_id': '-1764660000'`)).toBeUndefined();
+    expect(extractUserId(`"user_id": -42, other: {"user_id": "7"}`)).toBeUndefined();
+    expect(extractUserId(`'user_id': '0'`)).toBeUndefined();
+  });
+
   it('does not mistake current_player_id-like keys or non-digits for it', () => {
     expect(extractUserId(`'other_user_idx': '7'`)).toBeUndefined();
     expect(extractUserId(`'user_id': 'abc'`)).toBeUndefined();
@@ -197,6 +203,32 @@ describe('BgaClient.bgaGet', () => {
   });
 });
 
+describe('BgaClient read transport failures', () => {
+  it('a dropped connection on a read names the host and the cause instead of a bare "fetch failed"', async () => {
+    const reset = new TypeError('fetch failed', { cause: Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }) });
+    const { client } = makeClient({
+      [TABLES]: () => {
+        throw reset;
+      },
+    });
+    const err = await client.bgaGet(TABLES).catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(WriteOutcomeUnknownError);
+    expect(String((err as Error).message)).toContain('boardgamearena.com');
+    expect(String((err as Error).message)).toContain('ECONNRESET');
+  });
+
+  it('a body cut off on a read names the host and says the connection closed', async () => {
+    const { client } = makeClient({
+      [TABLES]: () => {
+        throw new TypeError('terminated');
+      },
+    });
+    const err = await client.bgaGet(TABLES).catch((e: unknown) => e);
+    expect(String((err as Error).message)).toContain('boardgamearena.com');
+    expect(String((err as Error).message)).toContain('terminated');
+  });
+});
+
 describe('BgaClient.bgaAction (a game move)', () => {
   const ACT = '/1/cantstop/cantstop/actContinueChoice.html';
 
@@ -227,24 +259,76 @@ describe('BgaClient.bgaAction (a game move)', () => {
     expect(transport.apiCalls).toHaveLength(1);
   });
 
-  it('a transport timeout after sending is an UNKNOWN outcome; any other transport failure is rethrown', async () => {
-    const timeout = Object.assign(new Error('bridge timed out'), { name: 'FetchproxyTimeoutError' });
-    const { client, transport } = makeClient({
+  const throwing = (e: unknown) =>
+    makeClient({
       [ACT]: () => {
-        throw timeout;
+        throw e;
       },
     });
+
+  it('a transport timeout after sending is an UNKNOWN outcome', async () => {
+    const timeout = Object.assign(new Error('bridge timed out'), { name: 'FetchproxyTimeoutError' });
+    const { client, transport } = throwing(timeout);
     const err = await client.bgaAction(ACT, {}).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(WriteOutcomeUnknownError);
     expect(transport.apiCalls).toHaveLength(1);
+  });
 
-    const boom = new Error('bridge not paired');
-    const other = makeClient({
-      [ACT]: () => {
-        throw boom;
-      },
+  it('a connection dropped after sending (undici "fetch failed" ECONNRESET) is an UNKNOWN outcome, sent once', async () => {
+    const reset = new TypeError('fetch failed', { cause: Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }) });
+    const { client, transport } = throwing(reset);
+    const err = await client.bgaAction(ACT, {}).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WriteOutcomeUnknownError);
+    expect((err as WriteOutcomeUnknownError).cause).toBe(reset);
+    expect(transport.apiCalls).toHaveLength(1);
+  });
+
+  it('a body cut off while reading the answer (undici "terminated") is an UNKNOWN outcome', async () => {
+    const { client, transport } = throwing(new TypeError('terminated'));
+    const err = await client.bgaAction(ACT, {}).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WriteOutcomeUnknownError);
+    expect(transport.apiCalls).toHaveLength(1);
+  });
+
+  it('a failure provably before sending (DNS, refused, certificate, bridge down) stays a plain error', async () => {
+    const before = [
+      new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND boardgamearena.com'), { code: 'ENOTFOUND' }) }),
+      new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) }),
+      new TypeError('fetch failed', { cause: Object.assign(new Error('self-signed'), { code: 'SELF_SIGNED_CERT_IN_CHAIN' }) }),
+    ];
+    for (const e of before) {
+      const { client, transport } = throwing(e);
+      const err = await client.bgaAction(ACT, {}).catch((x: unknown) => x);
+      expect(err).not.toBeInstanceOf(WriteOutcomeUnknownError);
+      expect(String((err as Error).message)).toContain('boardgamearena.com');
+      expect(transport.apiCalls).toHaveLength(1);
+    }
+    const down = Object.assign(new Error('bridge not paired'), { name: 'FetchproxyBridgeDownError' });
+    await expect(throwing(down).client.bgaAction(ACT, {})).rejects.toBe(down);
+  });
+
+  it('any other transport failure on a move is an UNKNOWN outcome', async () => {
+    const err = await throwing(new Error('something odd')).client.bgaAction(ACT, {}).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WriteOutcomeUnknownError);
+  });
+
+  it('a game refusal that mentions tokens is not a stale request token: sent once, BGA\'s text shown', async () => {
+    const { client, transport } = makeClient({ [ACT]: { status: '0', error: 'You do not have enough tokens to do this' } });
+    const err = await client.bgaAction(ACT, {}).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BgaApiError);
+    expect(String((err as Error).message)).toContain('You do not have enough tokens to do this');
+    expect(String((err as Error).message)).not.toMatch(/request token/);
+    expect(transport.apiCalls).toHaveLength(1);
+    expect(transport.calls.filter((c) => c.path === SESSION_PAGE)).toHaveLength(1);
+  });
+
+  it('BGA\'s stale-token code (806) is retried once even when the text does not say "token"', async () => {
+    let n = 0;
+    const { client, transport } = makeClient({
+      [ACT]: () => (++n === 1 ? { status: '0', code: 806, error: 'Please reload the page' } : ok({ done: 1 })),
     });
-    await expect(other.client.bgaAction(ACT, {})).rejects.toBe(boom);
+    await expect(client.bgaAction(ACT, {})).resolves.toEqual({ done: 1 });
+    expect(transport.apiCalls).toHaveLength(2);
   });
 
   it('a stale token (refused before acting) is re-read and the move retried once', async () => {
@@ -268,6 +352,16 @@ describe('BgaClient session', () => {
   it('userId() on a page without a user id is a session error', async () => {
     const { client } = makeClient({ [SESSION_PAGE]: `requestToken: '${TOKEN}'` });
     await expect(client.userId()).rejects.toBeInstanceOf(BgaSessionError);
+  });
+
+  it('an anonymous page (a token, a negative user_id) is signed out for every call, not just userId()', async () => {
+    const anon = `<script>var bgaConfig = { requestToken: 'AnonTok0000000', 'user_id': '-1764660000' };</script>`;
+    const { client, transport } = makeClient({ [SESSION_PAGE]: anon, [TABLES]: ok({ id: 1 }) });
+    const err = await client.bgaGet(TABLES).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BgaSessionError);
+    expect(String((err as Error).message)).toContain('no signed-in user on the page');
+    await expect(client.refreshSession()).rejects.toBeInstanceOf(BgaSessionError);
+    expect(transport.apiCalls).toHaveLength(0);
   });
 
   it('refreshSession() always re-reads the page and never returns the token', async () => {

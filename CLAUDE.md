@@ -33,8 +33,10 @@ generic reads and a generic action tool.
   `requestToken: '…'` on `/gameinprogress`) plus `X-Requested-With`. The user id
   comes from the same page. `src/client.ts` reads the page once (single-flight).
   It re-reads the page and retries exactly once on 401/403, on an HTML answer, or
-  on an envelope error that mentions "token". A page with no token means the
-  browser is signed out (`BgaSessionError`). Never log or return the token.
+  on a stale-token envelope: `code` 806, or an error matching `/request.?token/i`
+  (a game's "not enough tokens" refusal is not one). A page with no token, or with
+  a token but no positive `user_id` (an anonymous visitor's is negative), is
+  signed out (`BgaSessionError`) in both modes. Never log or return the token.
 - **Envelope and PHP maps.** A JSON answer is `{status: 1, data}` on success and
   `{status: "0", error}` on failure. PHP sends an empty map as `[]` and a
   `0..n-1`-keyed map as a list. `phpAssoc` handles both, and `data.tables` is
@@ -96,9 +98,12 @@ generic reads and a generic action tool.
   from src/tools/moves.ts so the plugin SDK can import moves.ts without a cycle
   through the registry). The
   token binds the request without `lock`, plus the user, the table and
-  `notifications.move_nbr`. A 5xx or timeout after sending is
+  `notifications.move_nbr`. A 5xx, a timeout, or any transport failure that may
+  have come after sending (a reset socket, a body cut off mid-read) is
   `WriteOutcomeUnknownError` and yields a `status: "unknown"` result, never a
-  blind retry. Adding a move tool means adding it to MOVES in
+  blind retry. Only a failure provably before sending (DNS, a refused connection,
+  a certificate error, a failed sign-in, a bridge that reached no tab) stays a plain
+  error (`mayHaveBeenSent` in src/client.ts). Adding a move tool means adding it to MOVES in
   `tests/tool-annotations.test.ts` on purpose.
 - **Table set-up** (src/tools/table-setup.ts, docs/BGA-API.md "Tables"): the lobby's
   own requests, each `confirmWrite`-gated. Verified live 2026-12-02: find, create,
