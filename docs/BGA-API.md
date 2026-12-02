@@ -107,8 +107,9 @@ told to POST, like a game action. Tools: `bga_find_tables`, `bga_create_table`,
 
 **Verified live 2026-12-02** (the owner's account, Friendly Can't Stop tables, two
 hot-seat games played to the end): find, create (all four steps), open, start and
-leave. Join and accept were only seen **refused**, at the account's own table; joining
-someone else's table was not tried, so those two previews keep `TABLE_CAVEAT`.
+leave; and join, at a stranger's open realtime 6 nimmt! table (seated, then left before
+it started). Accept was only seen **refused** (no start pending), so its preview keeps
+`TABLE_CAVEAT`.
 
 | Purpose | Request | Answer |
 |---|---|---|
@@ -119,10 +120,10 @@ someone else's table was not tried, so those two previews keep `TABLE_CAVEAT`.
 | Game mode | `GET table/table/changeoption.html?table=<id>&id=201&value=<0 Normal \| 1 Friendly>` | `"ok"` |
 | Hot-seat player | `GET table/table/invitePlayer.html?table=<id>&player=-1&hotseat=<name>` (name ≤ 16 chars) | |
 | Open to others | `GET table/table/openTableNow.html?table=<id>` (a new table is not joinable until opened) | `"ok"`; status `open` |
-| Join | `GET table/table/joingame.html?table=<id>` | at your own table: refused "You already play at this table" |
+| Join | `GET table/table/joingame.html?table=<id>` | `"ok"`, you are in `players`. Refused: "You already play at this table"; outside the level filter "Your category: Average players. This table is restricted to: Strong players, Experts, Masters" |
 | Start | `GET table/table/startgame.html?table=<id>&autostart=true` | `"ok"`; status `play`. One seat: refused "Invalid player number for this game: 1" |
 | Accept a realtime start | `GET table/table/acceptGameStart.html?table=<id>` | with no start pending: a BGA service error |
-| Leave | `GET table/table/quitgame.html?table=<id>&neutralized=true` | `"ok"`; a table you alone sat at goes to `archive` |
+| Leave | `GET table/table/quitgame.html?table=<id>&neutralized=true` | `"ok"` (even at a table you do not sit at: the tool reads the seats back); a table you alone sat at goes to `archive` |
 
 - **Realtime or turn-based is option 200, not `gamemode`.** A `gamemode=realtime`
   table came out `asyncinit` (turn-based). Option 200 values (Can't Stop's list):
@@ -136,6 +137,10 @@ someone else's table was not tried, so those two previews keep `TABLE_CAVEAT`.
   filled (e.g. by a hot-seat player) starts by itself (`asyncplay`) with no start call;
   a realtime one waits for `startgame`. `bga_wait_for_turn` treats `play` and
   `asyncplay` as in play.
+- **Who a table admits** is on the lobby record: `level_filter` `{log: "${up} and
+  above", args: {up: "Strong players"}}` (`log: ""` = anyone), `reputation_filter` as
+  an HTML snippet (`☯ &ge; 85%`), `filter_group_name` for a group-only table.
+  `bga_find_tables` and the join preview show them as `restrictions`.
 - Tournament tables (`tournamentopen`) are seated by their tournament, so
   `bga_find_tables` leaves them out.
 - The lobby also knows `expressStart`, `changeWantedPlayers {minp, maxp}`,

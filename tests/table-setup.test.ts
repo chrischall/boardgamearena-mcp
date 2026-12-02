@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parseToolResult } from '@chrischall/mcp-utils/test';
 import { SIGNED_IN_PAGE, USER_ID, harnessFor, ok } from './helpers.js';
 import { TABLE_ID, tableRecord } from './fixtures.js';
-import { parseGameList } from '../src/tools/table-setup.js';
+import { parseGameList, restrictionsOf } from '../src/tools/table-setup.js';
+import { OPPONENT_ID } from './fixtures.js';
 
 // Synthetic games, tables and players only. No call here reaches Board Game Arena.
 
@@ -79,6 +80,19 @@ describe('the game catalogue', () => {
     const res = await h.harness.callTool('bga_find_tables', { game: 'hea' });
     expect(res.isError).toBe(true);
     expect(JSON.stringify(res)).toContain('heat (Heat: Pedal to the Metal)');
+  });
+});
+
+describe('table restrictions', () => {
+  it('reads the level, reputation and group filters as the lobby sends them (shapes seen live)', () => {
+    expect(
+      restrictionsOf({
+        level_filter: { log: '${up} and above', args: { i18n: ['up'], up: 'Strong players' } },
+        reputation_filter: '<div class="iblock">\u262f &ge; 85%</div>',
+        filter_group_name: 'Club',
+      }),
+    ).toEqual({ restrictions: ['level: Strong players and above', 'reputation: ☯ ≥ 85%', 'group only: Club'] });
+    expect(restrictionsOf({ level_filter: { log: '', args: [] }, reputation_filter: '' })).toEqual({});
   });
 });
 
@@ -173,18 +187,42 @@ describe('join, start, accept, leave', () => {
     ['bga_accept_game_start', P.accept, {}],
     ['bga_leave_table', P.quit, { neutralized: 'true' }],
   ])('%s previews the table, then sends its one request', async (tool, path, extra) => {
-    h = await harnessFor(routes());
+    // The table as BGA shows it: the user seated until a leave is sent.
+    let left = false;
+    const rec = () =>
+      ok(tableRecord(left ? { players: { [OPPONENT_ID]: { fullname: 'PlayerTwo', table_order: '2' } } } : {}));
+    h = await harnessFor(
+      routes({
+        [P.one]: rec,
+        [P.quit]: () => {
+          left = true;
+          return ok('ok');
+        },
+      }),
+    );
     const { first, body } = await confirmed(tool, { table_id: TABLE_ID });
     expect(first.preview.table).toMatchObject({ id: String(TABLE_ID), game: 'cantstop', ranked: false });
     expect(writes(h.transport)).toEqual([{ path, q: { table: String(TABLE_ID), ...extra } }]);
     expect(body.status).toBe('sent');
   });
 
-  it('only join and accept, not yet seen to succeed live, carry the caveat', async () => {
+  it('a leave BGA answers "ok" while the table still seats you is reported unconfirmed', async () => {
+    h = await harnessFor(routes());
+    const { body } = await confirmed('bga_leave_table', { table_id: TABLE_ID });
+    expect(body).toMatchObject({ status: 'unconfirmed', seated: true });
+  });
+
+  it('leaving a table you do not sit at says there is nothing to leave', async () => {
+    h = await harnessFor(routes({ [P.one]: ok(tableRecord({ players: { [OPPONENT_ID]: { fullname: 'PlayerTwo' } } })) }));
+    const first = parseToolResult<Preview>(await h.harness.callTool('bga_leave_table', { table_id: TABLE_ID }));
+    expect(first.preview.warning).toMatch(/not seated/);
+  });
+
+  it('only accept, not yet seen to succeed live, carries the caveat', async () => {
     h = await harnessFor(routes());
     const caveat = async (tool: string) =>
       parseToolResult<Preview>(await h!.harness.callTool(tool, { table_id: TABLE_ID })).preview.caveat;
-    expect(await caveat('bga_join_table')).toMatch(/not yet been seen to succeed live/);
+    expect(await caveat('bga_join_table')).toBeUndefined();
     expect(await caveat('bga_accept_game_start')).toMatch(/not yet been seen to succeed live/);
     expect(await caveat('bga_start_table')).toBeUndefined();
     expect(await caveat('bga_leave_table')).toBeUndefined();
