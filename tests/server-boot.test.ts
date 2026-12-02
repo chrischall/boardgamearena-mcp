@@ -7,7 +7,7 @@
 // 37149; the bridge binds lazily on the first verb, and tools/list sends none.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, copyFileSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, copyFileSync, existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,13 +15,35 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BUNDLE = join(ROOT, 'dist', 'bundle.js');
 
+/** The newest modification time of any file under `dir`. */
+function newestMtime(dir: string): number {
+  let newest = 0;
+  for (const e of readdirSync(dir, { withFileTypes: true, recursive: true })) {
+    if (e.isFile()) newest = Math.max(newest, statSync(join(e.parentPath, e.name)).mtimeMs);
+  }
+  return newest;
+}
+
+/**
+ * Whether dist/bundle.js is missing or older than the source it is built from. A stale bundle
+ * makes this test check code that is no longer the source (it timed out twice after a rebase
+ * until a manual build caught dist/ up), so the test builds whenever the source is newer.
+ */
+function bundleIsStale(): boolean {
+  if (!existsSync(BUNDLE)) return true;
+  const built = statSync(BUNDLE).mtimeMs;
+  return [join(ROOT, 'src'), join(ROOT, 'package.json')].some((p) =>
+    existsSync(p) && (statSync(p).isDirectory() ? newestMtime(p) : statSync(p).mtimeMs) > built,
+  );
+}
+
 function rpc(id: number, method: string, params: unknown): string {
   return JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n';
 }
 
 describe('server boot (bundled artifact, no node_modules)', () => {
   beforeAll(() => {
-    if (!existsSync(BUNDLE)) {
+    if (bundleIsStale()) {
       execFileSync('npm', ['run', 'build'], { cwd: ROOT, stdio: 'ignore' });
     }
   }, 120_000);
