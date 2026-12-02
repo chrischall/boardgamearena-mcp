@@ -194,8 +194,15 @@ const HEAT: GameModule = {
     if (!actor) return undefined;
     const p = heatPosition(gd, actor);
     const priv = (gd.gamestate as Rec | undefined)?.args as Rec | undefined;
-    const planning = priv && (priv._private as Rec | undefined)?.cards;
-    return { gear: p.gear, heat_in_engine: p.heat, ...(planning ? { plan: adviseHeatPlan(p) } : {}) };
+    const cards = priv && (priv._private as Rec | undefined)?.cards;
+    const base = { gear: p.gear, heat_in_engine: p.heat };
+    // Only while planning with a hand: an empty list is truthy, and a hand no gear can play has no plan.
+    if (!Array.isArray(cards) || cards.length === 0) return base;
+    try {
+      return { ...base, plan: adviseHeatPlan(p) };
+    } catch (e) {
+      return { ...base, plan_error: (e as Error).message };
+    }
   },
   recommend: recommendHeat,
 };

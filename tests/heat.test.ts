@@ -105,3 +105,16 @@ describe('the other Heat decisions', () => {
     expect(chooseReact({ currentHeatCost: 0, canPass: false, symbols: {} }, 0)).toEqual({ cry: true });
   });
 });
+
+describe('react: Boost', () => {
+  it('checks the worst flip (heatCosts keyed by the flipped value 1-4) but sends the entry count it offers', () => {
+    const args = {
+      currentHeatCost: 0,
+      canPass: true,
+      symbols: { 'heated-boost': { doable: true, used: false, max: 1, entries: { 'heated-boost': {} }, heatCosts: { 1: [], 2: [], 3: [], 4: [] } } },
+    };
+    expect(chooseReact(args, 5)).toEqual({ symbol: 'heated-boost', entries: ['heated-boost'], n: 1 });
+    const risky = { ...args, symbols: { 'heated-boost': { ...args.symbols['heated-boost'], heatCosts: { 1: [], 2: [], 3: [], 4: { 12: 1 } } } } };
+    expect(chooseReact(risky, 5)).toEqual({ pass: true });
+  });
+});

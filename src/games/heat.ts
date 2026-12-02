@@ -249,6 +249,8 @@ export function chooseReact(args: Rec, heat: number): ReactChoice {
   for (const s of open.filter((o) => SPEED_SYMBOLS.has(o.symbol))) {
     const boost = s.symbol === 'boost' || s.symbol === 'heated-boost';
     if (boost && heat < 3) continue; // a Boost spends Heat; keep it for the corners
+    // A Boost's heatCosts are keyed by the value its card may flip (1-4), not by how many entries are
+    // sent: check the worst flip (4); take() still sends the entry count the state offers (max).
     const n = boost ? 4 : Number(s.v.max ?? 1) || 1;
     if (!s.v.heatCosts || costAfter(s.v, n) <= cur) return take(s);
   }

@@ -60,3 +60,26 @@ describe('game modules', () => {
     expect(GAME_MODULES.pickomino!.fillArgs!(gd, 'RollDice', { lastop: 3 })).toEqual({ lastop: 3 });
   });
 });
+
+describe('heat position', () => {
+  // A hand no legal gear can play (gear 4, no Heat to shift two, one card): the advisor has no plan.
+  const stuck = {
+    circuitDatas: { corners: {} },
+    constructors: { '0': { pId: 7, gear: 4, engine: {} } },
+    gamestate: { args: { _private: { gear: '4', cards: [1], speeds: { 1: 2 }, cells: [0, 1, 2] } } },
+  };
+
+  it('reports the car without a plan when the advisor has none, instead of failing the state read', () => {
+    const pos = GAME_MODULES.heat!.position!(stuck, '7') as Record<string, unknown>;
+    expect(pos).toMatchObject({ gear: 4, heat_in_engine: 0 });
+    expect(pos.plan).toBeUndefined();
+    expect(String(pos.plan_error)).toMatch(/No legal plan/);
+  });
+
+  it('adds no plan for an empty hand', () => {
+    const empty = { ...stuck, gamestate: { args: { _private: { gear: '4', cards: [], speeds: {}, cells: [0] } } } };
+    const pos = GAME_MODULES.heat!.position!(empty, '7') as Record<string, unknown>;
+    expect(pos.plan).toBeUndefined();
+    expect(pos.plan_error).toBeUndefined();
+  });
+});
