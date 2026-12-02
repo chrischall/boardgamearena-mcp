@@ -8,6 +8,7 @@ import { registerPickominoTools } from '../src/tools/pickomino.js';
 import { registerDownforceTools } from '../src/tools/downforce.js';
 import { registerSechsnimmtTools } from '../src/tools/sechsnimmt.js';
 import { registerGameActionsTool } from '../src/tools/game-actions.js';
+import { registerGameRulesTool } from '../src/tools/game-rules.js';
 import { registerPerformActionTool } from '../src/tools/perform-action.js';
 import { registerAutoplayTools } from '../src/tools/autoplay.js';
 
@@ -92,6 +93,7 @@ export const ALL_REGISTRARS = [
   registerDownforceTools,
   registerSechsnimmtTools,
   registerGameActionsTool,
+  registerGameRulesTool,
   registerPerformActionTool,
   registerAutoplayTools,
 ];

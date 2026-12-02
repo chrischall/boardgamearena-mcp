@@ -99,10 +99,12 @@ interface Session {
 /** A failure that may mean a stale token: retried once with a fresh one. */
 class AuthLooking extends Error {}
 
-/** Fetches a public URL (the game's client code): global fetch by default, a stub in tests. */
+/** Fetches a public URL (a game's client code, a wiki page): global fetch by default, a stub in tests. */
 export type CodeFetch = (url: string) => Promise<{ status: number; body: string }>;
 
 const CODE_LIMIT = 8 * 1024 * 1024;
+/** BGA's public wiki (game help and tips pages). */
+export const WIKI_API = 'https://en.doc.boardgamearena.com/api.php';
 
 const defaultCodeFetch: CodeFetch = async (url) => {
   const res = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: 'error' });
@@ -156,6 +158,32 @@ export class BgaClient {
     }
     if (res.body.length > CODE_LIMIT) throw new BgaApiError(`The game's code (${file}) is larger than expected.`);
     return res.body;
+  }
+
+  /**
+   * A page of BGA's public wiki as wikitext: `Gamehelp<game>` (the rules) or `Tips <game>` (strategy).
+   * Undefined when the page does not exist. Fetched directly (public; no session), from en.doc only.
+   */
+  async wikiPage(title: string): Promise<string | undefined> {
+    if (!/^(?:Gamehelp[a-z0-9_]{1,64}|Tips [a-z0-9_]{1,64})$/.test(title)) {
+      throw new BgaApiError(`Not a BGA game wiki page: ${JSON.stringify(title)}`);
+    }
+    const url =
+      `${WIKI_API}?action=parse&format=json&formatversion=2&redirects=1&prop=wikitext&page=` + encodeURIComponent(title);
+    const res = await this.codeFetch(url);
+    if (res.status === 404) return undefined;
+    if (res.status < 200 || res.status >= 300) throw new BgaApiError(`Reading the BGA wiki failed with HTTP ${res.status}`, res.status);
+    if (res.body.length > CODE_LIMIT) throw new BgaApiError('The wiki page is larger than expected.');
+    let parsed: { parse?: { wikitext?: unknown }; error?: { code?: string } };
+    try {
+      parsed = JSON.parse(res.body) as typeof parsed;
+    } catch {
+      throw new BgaApiError('The BGA wiki answered with something other than JSON.');
+    }
+    if (parsed.error?.code === 'missingtitle') return undefined;
+    const text = parsed.parse?.wikitext;
+    if (typeof text !== 'string') throw new BgaApiError(`The BGA wiki refused the request (${parsed.error?.code ?? 'no wikitext'}).`);
+    return text;
   }
 
   async start(): Promise<void> {
@@ -266,8 +294,9 @@ export class BgaClient {
       // An HTML page where JSON was expected: BGA serves its sign-in page.
       throw new AuthLooking('answered an HTML page instead of JSON');
     }
-    const env = (json ?? {}) as { status?: unknown; data?: unknown; error?: unknown };
-    if (env.status === 1 || env.status === '1') return env.data;
+    const env = (json ?? {}) as { status?: unknown; data?: unknown; results?: unknown; error?: unknown };
+    // Most endpoints answer {status, data}; the game catalogue (gameDetails) answers {status, results}.
+    if (env.status === 1 || env.status === '1') return env.data ?? env.results;
     const said = typeof env.error === 'string' && env.error.trim() ? env.error.trim() : 'no error text';
     // Heuristic: BGA's failure envelope carries no machine-readable auth code,
     // so a complaint about the token is the one we treat as a stale session.

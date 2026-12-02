@@ -72,6 +72,10 @@
       "description": "How any game sends its actions (argument names and code context), read from the game's client code"
     },
     {
+      "name": "bga_game_rules",
+      "description": "A game's rules summary, strategy tips, this table's settings and the best rulebooks"
+    },
+    {
       "name": "bga_cantstop_advise",
       "description": "Can't Stop advice: exact bust odds, ranked dice choices and continue-or-stop (study or unranked play)"
     },
