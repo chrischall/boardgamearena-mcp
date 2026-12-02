@@ -233,6 +233,10 @@ both seats): the format above, `actDiceChoice` and `actContinueChoice` (`true` a
   `actCheckCorner`, `actDiscard` (`"[]"` and a card). `actCryCauseNotEnoughHeatToPay` and
   `actConfirmResults` are still unseen. The corner data the advisor reads is in
   `circuitDatas.corners` and `args._private.cells` (see the heat plugin's notes, src/plugins/heat.ts).
+- **Preview `caveat`.** A move preview carries `caveat` (the "not yet seen to work live"
+  warning) only for an action whose `verified` flag is false. Previews of live-verified
+  actions omit the field, so a caller must treat it as optional. This changed with the
+  Can't Stop autoplay (#2): before it, every preview carried `caveat`.
 - **Outcomes.** A move answers with the same envelope. A refusal envelope or a 4xx
   means nothing was played, and the error is returned. A 5xx or a bridge timeout
   after sending is an unknown outcome (`WriteOutcomeUnknownError`): the move may

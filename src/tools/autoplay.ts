@@ -14,7 +14,7 @@ import { gameRefOf, getGamedatas, getTableRecord, turnOf, type Turn } from '../t
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta } from './hints.js';
 import { readAnnotations, tableIdArg } from './common.js';
-import { asRec, hotseatSeats, str } from './moves.js';
+import { asRec, hotseatSeats, stillToAct, str } from './moves.js';
 
 // ---------------------------------------------------------------------------
 // Waiting
@@ -110,11 +110,22 @@ async function pollTable(client: BgaClient, tableId: number): Promise<WaitPoll> 
   const ref = gameRefOf(rec, tableId);
   const [gd, me] = await Promise.all([getGamedatas(client, ref), client.userId()]);
   const t = turnOf(gd, me);
-  const hotseat = t.turn === 'waiting' && t.active_player !== undefined && hotseatSeats(rec).includes(t.active_player);
+  const seats = hotseatSeats(rec);
+  // Where several act at once, 'everyone' is only the user's turn while the user or one of their
+  // hot-seat seats is still to act: once they have all played, it waits on the others.
+  const multi = stillToAct(gd);
+  let turn: Turn = t.turn;
+  let seat: 'you' | 'hotseat' | undefined;
+  if (multi !== undefined) {
+    if (multi.includes(me)) [turn, seat] = ['yours', 'you'];
+    else if (multi.some((id) => seats.includes(id))) [turn, seat] = ['yours', 'hotseat'];
+    else turn = 'waiting';
+  } else if (t.turn === 'yours') seat = 'you';
+  else if (t.turn === 'waiting' && t.active_player !== undefined && seats.includes(t.active_player)) [turn, seat] = ['yours', 'hotseat'];
   return {
     kind: 'turn',
-    turn: hotseat ? 'yours' : t.turn,
-    ...(t.turn === 'yours' ? { seat: 'you' as const } : hotseat ? { seat: 'hotseat' as const } : {}),
+    turn,
+    ...(seat !== undefined ? { seat } : {}),
     ...(t.state_name !== undefined ? { state_name: t.state_name } : {}),
     ...(t.active_player !== undefined ? { active_player: t.active_player } : {}),
   };
@@ -132,7 +143,7 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
       title: 'Wait for your turn',
       description: untrustedDescription(
         'Wait until a Board Game Arena table needs your move: polls the table every few seconds and returns as ' +
-          'soon as it is your turn (or a hot-seat seat\'s, `seat: "hotseat"`, or a state where every player acts), when the game has ended (with the end ' +
+          'soon as it is your turn (or a hot-seat seat\'s, `seat: "hotseat"`, or a state where several players act at once and you or a hot-seat seat still has to), when the game has ended (with the end ' +
           'reason), or at the timeout (default 120 s, max 600 s) with your_turn false — call again to keep ' +
           'waiting. Any game. Pair it with bga_play_recommended to play a whole game of one this MCP advises. ' +
           `${RANKED_WARNING} Read-only.`,
