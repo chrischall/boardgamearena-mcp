@@ -1,0 +1,299 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { renderLog, stateName } from '../src/tables.js';
+import { USER_ID, harnessFor, ok, payload } from './helpers.js';
+import { OPPONENT_ID, TABLE_ID, cantstopGamedatas, cantstopHistory, tableRecord } from './fixtures.js';
+
+const LIST_PATH = '/tablemanager/tablemanager/tableinfos.html';
+const TABLE_PATH = '/table/table/tableinfos.html';
+const GAMEDATAS = '/1/cantstop/cantstop/gamedatas.html';
+const HISTORY = '/1/cantstop/cantstop/notificationHistory.html';
+
+let h: Awaited<ReturnType<typeof harnessFor>> | undefined;
+afterEach(async () => {
+  await h?.harness.close();
+  h = undefined;
+});
+
+async function call(routes: Record<string, unknown>, name: string, args: Record<string, unknown> = {}) {
+  h = await harnessFor(routes);
+  const result = (await h.harness.client.callTool({ name, arguments: args })) as { isError?: boolean };
+  return { result, transport: h.transport, text: JSON.stringify(result) };
+}
+
+/** The untrusted envelope's payload (`data` when nested, else the envelope itself). */
+function body(result: unknown): Record<string, unknown> {
+  const p = payload(result);
+  expect(p.untrusted_content).toBe(true);
+  return p;
+}
+
+describe('stateName', () => {
+  it('maps gamestate.id through gamestates (gamestate.name is null on the wire)', () => {
+    expect(stateName(cantstopGamedatas)).toBe('continueChoice');
+    expect(stateName({ gamestate: { id: 5 }, gamestates: { '5': { name: 'diceChoice' } } })).toBe('diceChoice');
+  });
+
+  it('falls back to gamestate.name, then undefined', () => {
+    expect(stateName({ gamestate: { id: 77, name: 'odd' }, gamestates: {} })).toBe('odd');
+    expect(stateName({})).toBeUndefined();
+  });
+});
+
+describe('renderLog', () => {
+  it('fills ${…} from args, nested i18n objects included, and strips HTML', () => {
+    const args = {
+      players: '<b><span style="color:#008000">PlayerOne</span></b>',
+      change_preferences: { log: '<a href="x">${label}</a>', args: { label: 'Change my preferences.' } },
+    };
+    expect(renderLog('Color of ${players} has been chosen. ${change_preferences}', args)).toBe(
+      'Color of PlayerOne has been chosen. Change my preferences.',
+    );
+  });
+
+  it('leaves an unknown placeholder visible and returns "" for no log', () => {
+    expect(renderLog('${who} rolls', {})).toBe('${who} rolls');
+    expect(renderLog('', {})).toBe('');
+    expect(renderLog(undefined, undefined)).toBe('');
+  });
+});
+
+describe('bga_list_tables', () => {
+  const list = (tables: unknown, tableorder?: unknown) => ok({ tables, ...(tableorder ? { tableorder } : {}) });
+
+  it('asks for MY tables in play (status is required, or BGA times out)', async () => {
+    const { transport } = await call(
+      { [LIST_PATH]: list({}), [GAMEDATAS]: ok({ data: cantstopGamedatas }) },
+      'bga_list_tables',
+    );
+    expect(transport.apiCalls.map((c) => c.path)).toEqual([`${LIST_PATH}?playersfilter=${USER_ID}&status=play`]);
+  });
+
+  it('PHP [] for "no tables" is an empty list, not an error', async () => {
+    const { result } = await call({ [LIST_PATH]: list([]) }, 'bga_list_tables');
+    expect(result.isError).toBeFalsy();
+    const p = body(result) as { tables: unknown[]; count: number };
+    expect(p.tables).toEqual([]);
+    expect(p.count).toBe(0);
+  });
+
+  it('projects each table, follows tableorder, and reads whose turn it is from gamedatas', async () => {
+    const other = tableRecord({ id: '900000002', game_name: 'pickomino', game_id: '2437', unranked: '0' });
+    const routes = {
+      [LIST_PATH]: list({ [String(TABLE_ID)]: tableRecord(), '900000002': other }, ['900000002', String(TABLE_ID)]),
+      [GAMEDATAS]: ok({ data: cantstopGamedatas }),
+      '/1/pickomino/pickomino/gamedatas.html': ok({
+        data: {
+          players: { [OPPONENT_ID]: { player_id: OPPONENT_ID, name: 'PlayerTwo' } },
+          gamestate: { id: 4, active_player: OPPONENT_ID },
+          gamestates: { '4': { name: 'playerTurn', type: 'activeplayer' } },
+        },
+      }),
+    };
+    const { result, transport } = await call(routes, 'bga_list_tables');
+    const p = body(result) as { tables: Array<Record<string, unknown>>; your_turn: number };
+    expect(p.tables.map((t) => t.id)).toEqual(['900000002', String(TABLE_ID)]);
+    const [pick, cant] = p.tables;
+    expect(pick).toMatchObject({ game: 'pickomino', ranked: true, turn: 'waiting', active_player: OPPONENT_ID, active_player_name: 'PlayerTwo', state_name: 'playerTurn' });
+    expect(cant).toMatchObject({
+      id: String(TABLE_ID),
+      game: 'cantstop',
+      game_id: '11',
+      status: 'play',
+      gameserver: '1',
+      ranked: false,
+      max_player: '2',
+      progression: '12',
+      turn: 'yours',
+      active_player: USER_ID,
+      state_name: 'continueChoice',
+    });
+    expect(cant!.players).toEqual([
+      { id: USER_ID, name: 'PlayerOne', table_order: '1', me: true },
+      { id: OPPONENT_ID, name: 'PlayerTwo', table_order: '2' },
+    ]);
+    expect(cant).not.toHaveProperty('options'); // compact drops options
+    expect(p.your_turn).toBe(1);
+    expect(transport.apiCalls.map((c) => c.path)).toContain(`${GAMEDATAS}?table=${TABLE_ID}`);
+  });
+
+  it('a state where several players act at once is "everyone", and a gamedatas failure is "unknown"', async () => {
+    const routes = {
+      [LIST_PATH]: list({ [String(TABLE_ID)]: tableRecord(), '900000003': tableRecord({ id: '900000003', game_name: 'downforce' }) }),
+      [GAMEDATAS]: ok({
+        data: { gamestate: { id: 20, active_player: USER_ID }, gamestates: { '20': { name: 'bet', type: 'multipleactiveplayer' } } },
+      }),
+      '/1/downforce/downforce/gamedatas.html': { status: 500, body: 'oops' },
+    };
+    const { result } = await call(routes, 'bga_list_tables');
+    const p = body(result) as { tables: Array<Record<string, unknown>> };
+    const byId = Object.fromEntries(p.tables.map((t) => [t.id, t]));
+    expect(byId[String(TABLE_ID)]).toMatchObject({ turn: 'everyone', state_name: 'bet' });
+    expect(byId['900000003']).toMatchObject({ turn: 'unknown' });
+  });
+
+  it('view full keeps the table record as sent (options included)', async () => {
+    const { result } = await call(
+      { [LIST_PATH]: list({ [String(TABLE_ID)]: tableRecord() }), [GAMEDATAS]: ok({ data: cantstopGamedatas }) },
+      'bga_list_tables',
+      { view: 'full' },
+    );
+    const p = body(result) as { tables: Array<Record<string, unknown>> };
+    expect(p.tables[0]).toMatchObject({ options: { '201': { value: '1' } }, unranked: '1', turn: 'yours' });
+  });
+
+  it('view brief: one line per table, your turn first, "-- none" when empty', async () => {
+    const routes = {
+      [LIST_PATH]: list({ [String(TABLE_ID)]: tableRecord({ unranked: '0' }) }),
+      [GAMEDATAS]: ok({ data: cantstopGamedatas }),
+    };
+    let r = await call(routes, 'bga_list_tables', { view: 'brief' });
+    let p = body(r.result) as { data: string[] };
+    expect(p.data).toEqual([`cantstop table ${TABLE_ID} (ranked) — no date — your turn`]);
+    for (const l of p.data) expect(l.length).toBeLessThanOrEqual(120);
+    await h!.harness.close();
+    r = await call({ [LIST_PATH]: list([]) }, 'bga_list_tables', { view: 'brief' });
+    p = body(r.result) as { data: string[] };
+    expect(p.data).toEqual(['-- none']);
+  });
+
+  it('checks whose turn on at most 10 tables, and says so for the rest', async () => {
+    const tables: Record<string, unknown> = {};
+    for (let i = 0; i < 12; i++) tables[String(TABLE_ID + i)] = tableRecord({ id: String(TABLE_ID + i) });
+    const { result, transport } = await call(
+      { [LIST_PATH]: list(tables), [GAMEDATAS]: ok({ data: cantstopGamedatas }) },
+      'bga_list_tables',
+    );
+    expect(transport.apiCalls.filter((c) => c.path.startsWith(GAMEDATAS))).toHaveLength(10);
+    const p = body(result) as { tables: Array<Record<string, unknown>>; turn_note?: string };
+    expect(p.tables.filter((t) => t.turn === 'not checked')).toHaveLength(2);
+    expect(p.turn_note).toMatch(/first 10 tables/);
+  });
+});
+
+describe('bga_get_table', () => {
+  it('reads one table record and projects it, with the end reason when archived', async () => {
+    const rec = tableRecord({ status: 'archive', result: { endgame_reason: 'didntstart_players_left' } });
+    const { result, transport } = await call({ [TABLE_PATH]: ok(rec) }, 'bga_get_table', { table_id: TABLE_ID });
+    expect(transport.apiCalls.map((c) => c.path)).toEqual([`${TABLE_PATH}?id=${TABLE_ID}`]);
+    expect(body(result)).toMatchObject({
+      id: String(TABLE_ID),
+      game: 'cantstop',
+      status: 'archive',
+      ranked: false,
+      endgame_reason: 'didntstart_players_left',
+      url: `https://boardgamearena.com/1/cantstop?table=${TABLE_ID}`,
+    });
+  });
+
+  it('surfaces a BGA failure envelope as a tool error', async () => {
+    const { result, text } = await call(
+      { [TABLE_PATH]: { status: '0', error: 'Unknown table' } },
+      'bga_get_table',
+      { table_id: 1 },
+    );
+    expect(result.isError).toBe(true);
+    expect(text).toContain('Unknown table');
+  });
+});
+
+describe('bga_get_game_state', () => {
+  const routes = { [TABLE_PATH]: ok(tableRecord()), [GAMEDATAS]: ok({ data: cantstopGamedatas }) };
+
+  it('resolves gameserver + game from the table record, then reads gamedatas', async () => {
+    const { transport } = await call(routes, 'bga_get_game_state', { table_id: TABLE_ID });
+    expect(transport.apiCalls.map((c) => c.path)).toEqual([
+      `${TABLE_PATH}?id=${TABLE_ID}`,
+      `${GAMEDATAS}?table=${TABLE_ID}`,
+    ]);
+  });
+
+  it('brief (default): the state by name, whose turn, players, and the game fields', async () => {
+    const { result } = await call(routes, 'bga_get_game_state', { table_id: TABLE_ID });
+    const p = body(result);
+    expect(p).toMatchObject({
+      table_id: String(TABLE_ID),
+      game: 'cantstop',
+      ranked: false,
+      state: { id: 3, name: 'continueChoice', type: 'activeplayer', active_player: USER_ID, active_player_name: 'PlayerOne', args: [] },
+      your_turn: true,
+      move_nbr: '32',
+      playerorder: [1000001, 1000002],
+    });
+    expect((p.state as Record<string, unknown>).possibleactions).toEqual(['actContinueChoice']);
+    expect(p.players).toEqual([
+      { id: USER_ID, name: 'PlayerOne', score: '0', color: '008000', zombie: 0, eliminated: 0, me: true },
+      { id: OPPONENT_ID, name: 'PlayerTwo', score: '0', color: 'ff0000', zombie: 0, eliminated: 0 },
+    ]);
+    // Game-specific fields pass through raw; the framework tables are not repeated.
+    expect(p.game_data).toMatchObject({ columns: cantstopGamedatas.columns, required_column_count: 3 });
+    expect(p.game_data).not.toHaveProperty('gamestates');
+    expect(p.game_data).not.toHaveProperty('players');
+  });
+
+  it('full: gamedatas as sent, plus state_name', async () => {
+    const { result } = await call(routes, 'bga_get_game_state', { table_id: TABLE_ID, view: 'full' });
+    const p = body(result) as Record<string, unknown>;
+    expect(p.state_name).toBe('continueChoice');
+    expect(p.gamestates).toEqual(cantstopGamedatas.gamestates);
+    expect(p.table).toMatchObject({ id: String(TABLE_ID), ranked: false });
+  });
+
+  it('refuses a table record whose gameserver or game would leave the game path', async () => {
+    const { result, text, transport } = await call(
+      { [TABLE_PATH]: ok(tableRecord({ gameserver: '../x' })) },
+      'bga_get_game_state',
+      { table_id: TABLE_ID },
+    );
+    expect(result.isError).toBe(true);
+    expect(text).toMatch(/gameserver/);
+    expect(transport.apiCalls).toHaveLength(1);
+  });
+
+  it('a table with no gameserver yet (still in setup) is a clear error', async () => {
+    const { result, text } = await call(
+      { [TABLE_PATH]: ok(tableRecord({ gameserver: undefined, status: 'setup' })) },
+      'bga_get_game_state',
+      { table_id: TABLE_ID },
+    );
+    expect(result.isError).toBe(true);
+    expect(text).toMatch(/setup/);
+  });
+});
+
+describe('bga_get_history', () => {
+  const routes = { [TABLE_PATH]: ok(tableRecord()), [HISTORY]: cantstopHistory };
+
+  it('reads notificationHistory with the framework query', async () => {
+    const { transport } = await call(routes, 'bga_get_history', { table_id: TABLE_ID });
+    expect(transport.apiCalls.map((c) => c.path)).toEqual([
+      `${TABLE_PATH}?id=${TABLE_ID}`,
+      `${HISTORY}?table=${TABLE_ID}&from=0&privateinc=1&history=1`,
+    ]);
+  });
+
+  it('compact: one entry per move, ISO time, rendered log lines and state changes', async () => {
+    const { result } = await call(routes, 'bga_get_history', { table_id: TABLE_ID });
+    const p = body(result) as { moves: Array<{ move_id: string; time: string; events: Array<Record<string, unknown>> }>; count: number };
+    expect(p.count).toBe(4);
+    expect(p.moves.map((m) => m.move_id)).toEqual(['1', '2', '3', '4']);
+    expect(p.moves[0]!.time).toBe(new Date(1796173035 * 1000).toISOString());
+    const first = p.moves[0]!.events;
+    expect(first[0]).toEqual({ type: 'simpleNote', text: expect.stringContaining('Color of PlayerOne has been chosen') });
+    expect(first[1]).toEqual({ type: 'gameStateChange', state: 'gameSetup' });
+    expect(first[2]).toEqual({ type: 'gameStateChange', state: 10 });
+    expect(first[3]).toMatchObject({ type: 'rollDice', text: 'PlayerOne rolls 2, 2, 4, 5' });
+  });
+
+  it('last N keeps only the newest moves', async () => {
+    const { result } = await call(routes, 'bga_get_history', { table_id: TABLE_ID, last: 2 });
+    const p = body(result) as { moves: Array<{ move_id: string }>; count: number; total: number };
+    expect(p.moves.map((m) => m.move_id)).toEqual(['3', '4']);
+    expect(p.total).toBe(4);
+  });
+
+  it('full: the moves as sent', async () => {
+    const { result } = await call(routes, 'bga_get_history', { table_id: TABLE_ID, view: 'full' });
+    const p = body(result) as { moves: unknown[] };
+    expect(p.moves).toEqual(cantstopHistory.data.data);
+  });
+});

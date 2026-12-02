@@ -16,3 +16,17 @@ when a table is ranked.
 
 - **Something broken?** `bga_healthcheck` says which hop failed: the bridge, the
   extension pairing (it prints the pair code to approve), or the BGA sign-in.
+- **Which games need me?** `bga_list_tables` — your tables in play, whether each
+  is ranked, and whose turn it is (`turn`: yours / waiting / everyone / unknown).
+- **What is going on at a table?** `bga_get_game_state {table_id}` — the current
+  state by name, the choices on offer (`state.args`), whose turn, scores, and the
+  game's own fields under `game_data`. `bga_get_table` for the table record;
+  `bga_get_history` for the game log as text (`last` = newest N moves).
+
+## In context groups
+
+All tools are in the `work` group. The canonical read is `bga_list_tables`
+(what's new — which games are waiting on you; no subject), with `view: "brief"`
+answering one line per table. A compound ask ("…and is it my turn anywhere?")
+reaches this MCP through the group's intent call, not by name. When the paired
+browser is closed or signed out, the group answers that the browser is needed.

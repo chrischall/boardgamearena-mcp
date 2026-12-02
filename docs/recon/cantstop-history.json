@@ -1,0 +1,524 @@
+{
+  "status": 1,
+  "data": {
+    "data": [
+      {
+        "channel": "/table/t900000001",
+        "table_id": 900000001,
+        "packet_id": "1",
+        "packet_type": "resend",
+        "move_id": "1",
+        "time": "1796173035",
+        "data": [
+          {
+            "uid": "6b0f6cebc4ae7",
+            "type": "simpleNote",
+            "log": "Color of ${players} has been chosen according to his/her preferences. ${change_preferences}",
+            "args": {
+              "players": "<b><span style=\"color:#008000\">PlayerOne</span></b>",
+              "change_preferences": {
+                "log": "<a href=\"https://boardgamearena.com/preferences\" target=\"_blank\">${label}</a>",
+                "args": {
+                  "i18n": [
+                    "label"
+                  ],
+                  "label": "Change my preferences."
+                }
+              }
+            },
+            "movePlayerIdForFireDlg": 0
+          },
+          {
+            "uid": "6b0f6cebc6993",
+            "type": "gameStateChange",
+            "log": "",
+            "args": {
+              "name": "gameSetup",
+              "type": "manager",
+              "description": "Game setup",
+              "descriptionmyturn": "",
+              "action": "stGameSetup",
+              "args": [],
+              "possibleactions": null,
+              "transitions": {
+                "": 2
+              },
+              "updateGameProgression": false,
+              "initialprivate": null,
+              "active_player": 1000001,
+              "reflexion": {
+                "total": {
+                  "1000001": null,
+                  "1000002": null
+                }
+              }
+            },
+            "movePlayerIdForFireDlg": 0
+          },
+          {
+            "uid": "6b0f6cebc7236",
+            "type": "gameStateChange",
+            "log": "",
+            "args": {
+              "id": 10,
+              "active_player": 1000001,
+              "args": [],
+              "type": "game",
+              "reflexion": {
+                "total": {
+                  "1000001": null,
+                  "1000002": null
+                }
+              },
+              "updateGameProgression": 0
+            },
+            "movePlayerIdForFireDlg": 0
+          },
+          {
+            "uid": "6b0f6cebc8379",
+            "type": "rollDice",
+            "log": "${player_name} rolls ${dice_list}",
+            "args": {
+              "player_id": 1000001,
+              "player_name": "PlayerOne",
+              "dice_list": "2, 2, 4, 5",
+              "dice": [
+                2,
+                2,
+                4,
+                5
+              ],
+              "possibleMoves": [
+                {
+                  "0": {
+                    "move": true,
+                    "dice": [
+                      2,
+                      2
+                    ]
+                  },
+                  "1": {
+                    "move": true,
+                    "dice": [
+                      4,
+                      5
+                    ]
+                  },
+                  "both": true
+                },
+                {
+                  "0": {
+                    "move": true,
+                    "dice": [
+                      2,
+                      4
+                    ]
+                  },
+                  "1": {
+                    "move": true,
+                    "dice": [
+                      2,
+                      5
+                    ]
+                  },
+                  "both": true
+                },
+                {
+                  "0": {
+                    "move": true,
+                    "dice": [
+                      2,
+                      5
+                    ]
+                  },
+                  "1": {
+                    "move": true,
+                    "dice": [
+                      2,
+                      4
+                    ]
+                  },
+                  "both": true
+                }
+              ]
+            },
+            "movePlayerIdForFireDlg": 0
+          },
+          {
+            "uid": "6b0f6cebc8b92",
+            "type": "gameStateChange",
+            "log": "",
+            "args": {
+              "id": 5,
+              "active_player": 1000001,
+              "args": {
+                "dice": [
+                  2,
+                  2,
+                  4,
+                  5
+                ],
+                "possibleMoves": [
+                  {
+                    "0": {
+                      "move": true,
+                      "dice": [
+                        2,
+                        2
+                      ]
+                    },
+                    "1": {
+                      "move": true,
+                      "dice": [
+                        4,
+                        5
+                      ]
+                    },
+                    "both": true
+                  },
+                  {
+                    "0": {
+                      "move": true,
+                      "dice": [
+                        2,
+                        4
+                      ]
+                    },
+                    "1": {
+                      "move": true,
+                      "dice": [
+                        2,
+                        5
+                      ]
+                    },
+                    "both": true
+                  },
+                  {
+                    "0": {
+                      "move": true,
+                      "dice": [
+                        2,
+                        5
+                      ]
+                    },
+                    "1": {
+                      "move": true,
+                      "dice": [
+                        2,
+                        4
+                      ]
+                    },
+                    "both": true
+                  }
+                ]
+              },
+              "type": "activeplayer",
+              "reflexion": {
+                "total": {
+                  "1000001": null,
+                  "1000002": null
+                }
+              },
+              "updateGameProgression": 0
+            },
+            "movePlayerIdForFireDlg": 0
+          }
+        ]
+      },
+      {
+        "channel": "/table/t900000001",
+        "table_id": 900000001,
+        "packet_id": "2",
+        "packet_type": "resend",
+        "move_id": "2",
+        "time": "1796173048",
+        "data": [
+          {
+            "uid": "6b0f6cf802a09",
+            "type": "moveToken",
+            "log": "${player_name} starts climbing column ${column_id} using ${dice_pair_list}",
+            "args": {
+              "player_id": "1000001",
+              "player_name": "PlayerOne",
+              "column_id": 6,
+              "height": 10,
+              "dice_pair_list": "(2, 4)"
+            },
+            "movePlayerIdForFireDlg": 1000001,
+            "h": "d96367"
+          },
+          {
+            "uid": "6b0f6cf802ae1",
+            "type": "moveToken",
+            "log": "${player_name} starts climbing column ${column_id} using ${dice_pair_list}",
+            "args": {
+              "player_id": "1000001",
+              "player_name": "PlayerOne",
+              "column_id": 7,
+              "height": 12,
+              "dice_pair_list": "(2, 5)"
+            },
+            "movePlayerIdForFireDlg": 1000001
+          },
+          {
+            "uid": "6b0f6cf803906",
+            "type": "gameStateChange",
+            "log": "",
+            "args": {
+              "id": 3,
+              "active_player": "1000001",
+              "args": [],
+              "type": "activeplayer",
+              "reflexion": {
+                "total": {
+                  "1000001": 126,
+                  "1000002": "138"
+                }
+              },
+              "updateGameProgression": 0
+            },
+            "movePlayerIdForFireDlg": 1000001,
+            "lock_uuid": "f0721ee2-433e-485d-81f6-5e573be323cc"
+          }
+        ]
+      },
+      {
+        "channel": "/table/t900000001",
+        "table_id": 900000001,
+        "packet_id": "3",
+        "packet_type": "resend",
+        "move_id": "3",
+        "time": "1796173050",
+        "data": [
+          {
+            "uid": "6b0f6cfa14c79",
+            "type": "gameStateChange",
+            "log": "",
+            "args": {
+              "id": 10,
+              "active_player": "1000001",
+              "args": [],
+              "type": "game",
+              "reflexion": {
+                "total": {
+                  "1000001": 125,
+                  "1000002": "138"
+                }
+              },
+              "updateGameProgression": 0
+            },
+            "movePlayerIdForFireDlg": 1000001,
+            "h": "f10896"
+          },
+          {
+            "uid": "6b0f6cfa155c1",
+            "type": "rollDice",
+            "log": "${player_name} rolls ${dice_list}",
+            "args": {
+              "player_id": 1000001,
+              "player_name": "PlayerOne",
+              "dice_list": "2, 3, 3, 6",
+              "dice": [
+                2,
+                3,
+                3,
+                6
+              ],
+              "possibleMoves": [
+                {
+                  "0": {
+                    "move": true,
+                    "dice": [
+                      2,
+                      3
+                    ]
+                  },
+                  "1": {
+                    "move": true,
+                    "dice": [
+                      3,
+                      6
+                    ]
+                  },
+                  "both": false
+                },
+                {
+                  "0": {
+                    "move": true,
+                    "dice": [
+                      2,
+                      3
+                    ]
+                  },
+                  "1": {
+                    "move": true,
+                    "dice": [
+                      3,
+                      6
+                    ]
+                  },
+                  "both": false
+                },
+                {
+                  "0": {
+                    "move": true,
+                    "dice": [
+                      2,
+                      6
+                    ]
+                  },
+                  "1": {
+                    "move": true,
+                    "dice": [
+                      3,
+                      3
+                    ]
+                  },
+                  "both": true
+                }
+              ]
+            },
+            "movePlayerIdForFireDlg": 1000001
+          },
+          {
+            "uid": "6b0f6cfa15d8a",
+            "type": "gameStateChange",
+            "log": "",
+            "args": {
+              "id": 5,
+              "active_player": "1000001",
+              "args": {
+                "dice": [
+                  2,
+                  3,
+                  3,
+                  6
+                ],
+                "possibleMoves": [
+                  {
+                    "0": {
+                      "move": true,
+                      "dice": [
+                        2,
+                        3
+                      ]
+                    },
+                    "1": {
+                      "move": true,
+                      "dice": [
+                        3,
+                        6
+                      ]
+                    },
+                    "both": false
+                  },
+                  {
+                    "0": {
+                      "move": true,
+                      "dice": [
+                        2,
+                        3
+                      ]
+                    },
+                    "1": {
+                      "move": true,
+                      "dice": [
+                        3,
+                        6
+                      ]
+                    },
+                    "both": false
+                  },
+                  {
+                    "0": {
+                      "move": true,
+                      "dice": [
+                        2,
+                        6
+                      ]
+                    },
+                    "1": {
+                      "move": true,
+                      "dice": [
+                        3,
+                        3
+                      ]
+                    },
+                    "both": true
+                  }
+                ]
+              },
+              "type": "activeplayer",
+              "reflexion": {
+                "total": {
+                  "1000001": "125",
+                  "1000002": "138"
+                }
+              },
+              "updateGameProgression": 0
+            },
+            "movePlayerIdForFireDlg": 1000001,
+            "lock_uuid": "1d7a59b4-449c-4bd7-8c0e-ec089411b187"
+          }
+        ]
+      },
+      {
+        "channel": "/table/t900000001",
+        "table_id": 900000001,
+        "packet_id": "4",
+        "packet_type": "resend",
+        "move_id": "4",
+        "time": "1796173052",
+        "data": [
+          {
+            "uid": "6b0f6cfc0ccfb",
+            "type": "moveToken",
+            "log": "${player_name} continues climbing column ${column_id} using ${dice_pair_list}",
+            "args": {
+              "player_id": "1000001",
+              "player_name": "PlayerOne",
+              "column_id": 6,
+              "height": 9,
+              "dice_pair_list": "(3, 3)"
+            },
+            "movePlayerIdForFireDlg": 1000001,
+            "h": "4cf785"
+          },
+          {
+            "uid": "6b0f6cfc0cd8b",
+            "type": "moveToken",
+            "log": "${player_name} starts climbing column ${column_id} using ${dice_pair_list}",
+            "args": {
+              "player_id": "1000001",
+              "player_name": "PlayerOne",
+              "column_id": 8,
+              "height": 10,
+              "dice_pair_list": "(2, 6)"
+            },
+            "movePlayerIdForFireDlg": 1000001
+          },
+          {
+            "uid": "6b0f6cfc0d7ca",
+            "type": "gameStateChange",
+            "log": "",
+            "args": {
+              "id": 3,
+              "active_player": "1000001",
+              "args": [],
+              "type": "activeplayer",
+              "reflexion": {
+                "total": {
+                  "1000001": 124,
+                  "1000002": "138"
+                }
+              },
+              "updateGameProgression": 0
+            },
+            "movePlayerIdForFireDlg": 1000001,
+            "lock_uuid": "dfbd2fce-c9f6-4bcb-8efe-2c125f266196"
+          }
+        ]
+      }
+    ]
+  }
+}

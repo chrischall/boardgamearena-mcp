@@ -1,0 +1,211 @@
+{
+  "players": {
+    "1000001": {
+      "player_id": "1000001",
+      "score": "0",
+      "color": "008000",
+      "name": "PlayerOne",
+      "zombie": 0,
+      "eliminated": 0,
+      "beginner": false
+    },
+    "1000002": {
+      "player_id": "1000002",
+      "score": "0",
+      "color": "ff0000",
+      "name": "PlayerTwo",
+      "zombie": 0,
+      "eliminated": 0,
+      "beginner": false
+    }
+  },
+  "columns": {
+    "4": {
+      "0": "6",
+      "1000002": "4"
+    },
+    "5": [
+      "8"
+    ],
+    "6": {
+      "1000001": "5"
+    },
+    "7": {
+      "1000001": "8"
+    },
+    "8": {
+      "0": "2",
+      "1000001": "4",
+      "1000002": "10"
+    },
+    "9": {
+      "1000002": "8"
+    }
+  },
+  "required_column_count": 3,
+  "movement_variant": "0",
+  "gamestate": {
+    "id": 3,
+    "active_player": "1000001",
+    "args": [],
+    "reflexion": {
+      "total": {
+        "1000001": 69,
+        "1000002": "122"
+      }
+    },
+    "updateGameProgression": 0
+  },
+  "tablespeed": "1",
+  "game_result_neutralized": "0",
+  "neutralized_player_id": "0",
+  "playerorder": [
+    1000001,
+    1000002
+  ],
+  "gamestates": {
+    "10": {
+      "name": "diceRoll",
+      "description": "",
+      "type": "game",
+      "action": "stDiceRoll",
+      "transitions": {
+        "diceChoice": 5,
+        "continueChoice": 3,
+        "autoContinue": 10,
+        "autoSave": 4,
+        "failConfirm": 8,
+        "endTurn": 7
+      },
+      "descriptionmyturn": "",
+      "args": null,
+      "possibleactions": null,
+      "updateGameProgression": false,
+      "initialprivate": null
+    },
+    "8": {
+      "name": "failConfirm",
+      "description": "${actplayer} must confirm the turn end",
+      "descriptionmyturn": "${you} must confirm the turn end",
+      "type": "activeplayer",
+      "args": "argDiceChoice",
+      "possibleactions": [
+        "actFailConfirm"
+      ],
+      "transitions": {
+        "": 7
+      },
+      "action": null,
+      "updateGameProgression": false,
+      "initialprivate": null
+    },
+    "5": {
+      "name": "diceChoice",
+      "description": "${actplayer} must choose a dice combination",
+      "descriptionmyturn": "${you} must choose a dice combination",
+      "type": "activeplayer",
+      "args": "argDiceChoice",
+      "possibleactions": [
+        "actDiceChoice"
+      ],
+      "transitions": {
+        "continueChoice": 3,
+        "autoContinue": 10,
+        "autoSave": 4
+      },
+      "action": null,
+      "updateGameProgression": false,
+      "initialprivate": null
+    },
+    "3": {
+      "name": "continueChoice",
+      "description": "${actplayer} must stop or continue",
+      "descriptionmyturn": "${you} must stop or continue",
+      "type": "activeplayer",
+      "possibleactions": [
+        "actContinueChoice"
+      ],
+      "transitions": {
+        "saveProgress": 4,
+        "diceRoll": 10
+      },
+      "action": null,
+      "args": null,
+      "updateGameProgression": false,
+      "initialprivate": null
+    },
+    "4": {
+      "name": "saveProgress",
+      "description": "",
+      "type": "game",
+      "action": "stSaveProgress",
+      "transitions": {
+        "": 7
+      },
+      "descriptionmyturn": "",
+      "args": null,
+      "possibleactions": null,
+      "updateGameProgression": false,
+      "initialprivate": null
+    },
+    "7": {
+      "name": "endTurn",
+      "description": "",
+      "type": "game",
+      "action": "stEndTurn",
+      "transitions": {
+        "endGame": 99,
+        "nextPlayer": 2
+      },
+      "descriptionmyturn": "",
+      "args": null,
+      "possibleactions": null,
+      "updateGameProgression": false,
+      "initialprivate": null
+    },
+    "2": {
+      "name": "nextPlayer",
+      "description": "",
+      "type": "game",
+      "action": "stNextPlayer",
+      "updateGameProgression": true,
+      "transitions": {
+        "": 10
+      },
+      "descriptionmyturn": "",
+      "args": null,
+      "possibleactions": null,
+      "initialprivate": null
+    },
+    "1": {
+      "name": "gameSetup",
+      "type": "manager",
+      "description": "Game setup",
+      "descriptionmyturn": "",
+      "action": "stGameSetup",
+      "args": null,
+      "possibleactions": null,
+      "transitions": {
+        "": 2
+      },
+      "updateGameProgression": false,
+      "initialprivate": null
+    },
+    "99": {
+      "name": "gameEnd",
+      "type": "manager",
+      "description": "End of game",
+      "descriptionmyturn": "",
+      "action": "stGameEnd",
+      "args": null,
+      "possibleactions": null,
+      "transitions": null,
+      "updateGameProgression": false,
+      "initialprivate": null
+    }
+  },
+  "notifications": {
+    "last_packet_id": "32",
+    "move_nbr": "32"
+  }
+}

@@ -2,6 +2,7 @@ import { createTestHarness } from '@chrischall/mcp-utils/test';
 import { BgaClient } from '../src/client.js';
 import type { BgaTransport, BridgeProbeResult, BridgeStatus, FetchInit, FetchResult } from '../src/transport.js';
 import { registerHealthcheckTools } from '../src/tools/healthcheck.js';
+import { registerTableTools } from '../src/tools/tables.js';
 
 /** Synthetic values only — never a real token or account id. */
 export const TOKEN = 'SynthTok0123456';
@@ -65,7 +66,7 @@ export function makeClient(routes: Record<string, unknown> = {}) {
   return { transport, client };
 }
 
-export const ALL_REGISTRARS = [registerHealthcheckTools];
+export const ALL_REGISTRARS = [registerHealthcheckTools, registerTableTools];
 
 export async function harnessFor(routes: Record<string, unknown> = {}) {
   const { transport, client } = makeClient(routes);
@@ -77,3 +78,9 @@ export async function harnessFor(routes: Record<string, unknown> = {}) {
 
 /** The success envelope BGA wraps every XHR answer in. */
 export const ok = (data: unknown) => ({ status: 1, data });
+
+/** The text payload of a tool result, parsed as JSON. */
+export function payload(result: unknown): Record<string, unknown> {
+  const r = result as { content: Array<{ type: string; text: string }> };
+  return JSON.parse(r.content[0]!.text) as Record<string, unknown>;
+}

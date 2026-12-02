@@ -49,6 +49,22 @@
     {
       "name": "bga_healthcheck",
       "description": "Verify the fetchproxy bridge, the extension and your Board Game Arena sign-in end-to-end"
+    },
+    {
+      "name": "bga_list_tables",
+      "description": "List the Board Game Arena tables you are playing at, with whose turn it is at each"
+    },
+    {
+      "name": "bga_get_table",
+      "description": "Read one Board Game Arena table: game, status, ranked or not, players and game page"
+    },
+    {
+      "name": "bga_get_game_state",
+      "description": "Read the live game state at a table: current state, choices on offer, whose turn, scores and board"
+    },
+    {
+      "name": "bga_get_history",
+      "description": "Read a table's move history (game log) as text"
     }
   ]
 }
