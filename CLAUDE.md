@@ -100,6 +100,13 @@ generic reads and a generic action tool.
   `WriteOutcomeUnknownError` and yields a `status: "unknown"` result, never a
   blind retry. Adding a move tool means adding it to MOVES in
   `tests/tool-annotations.test.ts` on purpose.
+- **Table set-up is from site code only.** `bga_find_tables`, `bga_create_table`,
+  `bga_join_table`, `bga_start_table`, `bga_accept_game_start` and `bga_leave_table`
+  (src/tools/table-setup.ts) send the lobby's own requests (docs/BGA-API.md "Tables"),
+  each `confirmWrite`-gated, but none has been seen to work live yet: every preview
+  carries `TABLE_CAVEAT`. Drop it, and update the docs, once a live run shows them
+  working. A new table is Friendly (option 201 = 1) unless `ranked: true`. Game ids come
+  from the `"game_list"` every page embeds.
 - **Context-group hints** (`src/tools/hints.ts`): every tool except the
   healthcheck is in group `work`. `bga_list_tables` is canonical (whats-new, with
   a `brief` view). `tests/mint-hints.test.ts` holds the intent table.

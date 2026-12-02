@@ -193,6 +193,30 @@
     {
       "name": "bga_perform_action",
       "description": "Send any game action at a Board Game Arena table (confirm-gated escape hatch; not yet live-verified)"
+    },
+    {
+      "name": "bga_find_tables",
+      "description": "Find open tables of a game to join"
+    },
+    {
+      "name": "bga_create_table",
+      "description": "Create a game table: friendly by default, optional hot-seat players (confirm-gated)"
+    },
+    {
+      "name": "bga_join_table",
+      "description": "Join an open table (confirm-gated)"
+    },
+    {
+      "name": "bga_start_table",
+      "description": "Start a table you created (confirm-gated)"
+    },
+    {
+      "name": "bga_accept_game_start",
+      "description": "Accept a realtime game's start (confirm-gated)"
+    },
+    {
+      "name": "bga_leave_table",
+      "description": "Leave a table before it starts (confirm-gated)"
     }
   ]
 }

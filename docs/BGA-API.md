@@ -98,6 +98,34 @@ In both modes the game's public client code (`x.boardgamearena.net`) and the wik
 - **History**: `log` is a template with `${arg}` placeholders filled from `args`.
   `time` is in Unix seconds (UTC).
 
+## Tables: find, create, join, start, leave
+
+From BGA's own site code (the svelte main bundle and `ly_metasite.js`, read
+2026-12-02), **from client code only: not yet seen to work live from this server**
+(`TABLE_CAVEAT` in src/tools/table-setup.ts says so in every preview). Each is an
+`ajaxcall`, which sends a GET with the token headers unless told to POST, like a
+game action. Tools: `bga_find_tables`, `bga_create_table`, `bga_join_table`,
+`bga_start_table`, `bga_accept_game_start`, `bga_leave_table`.
+
+| Purpose | Request | Answer |
+|---|---|---|
+| Game ids | every page embeds `"game_list":[{id, name, display_name_en, premium, …}]` (1472 games) | the id `createnew` wants |
+| Open tables of a game | `GET tablemanager/tablemanager/tableinfos.html?status=open&games=<gameId>` | as "My tables" |
+| Create | `GET table/table/createnew.html?game=<gameId>&gamemode=realtime\|async&forceManual=true&is_meeting=false` | `data.table` = the new table id |
+| Game mode | `GET table/table/changeoption.html?table=<id>&id=201&value=<0 Normal \| 1 Friendly>` | |
+| Hot-seat player | `GET table/table/invitePlayer.html?table=<id>&player=-1&hotseat=<name>` (name ≤ 16 chars) | |
+| Open to others | `GET table/table/openTableNow.html?table=<id>` (a new table is not joinable until opened) | |
+| Join | `GET table/table/joingame.html?table=<id>` | |
+| Start | `GET table/table/startgame.html?table=<id>&autostart=true` | |
+| Accept a realtime start | `GET table/table/acceptGameStart.html?table=<id>` | may carry `destination` |
+| Leave | `GET table/table/quitgame.html?table=<id>&neutralized=true` | |
+
+- `bga_create_table` sets Friendly mode (201 = 1) unless asked for a ranked table,
+  and opens the table to others unless it is a hot-seat game.
+- The lobby also knows `expressStart`, `changeWantedPlayers {minp, maxp}`,
+  `fireplayer {player}` and `invitePlayer {player: <id>}` for a real player; the
+  server does not send them.
+
 ## Learning any game
 
 - **Rules and settings.** `GET /gamelist/gamelist/gameDetails.html?game=<name>` answers

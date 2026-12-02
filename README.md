@@ -115,6 +115,12 @@ with the right one.
 | `bga_wait_for_turn` | Any game: wait (polling) until it is your move, the game ends, or a timeout |
 | `bga_play_recommended` | Any game with an advisor (Can't Stop, Pickomino, 6 nimmt!, Heat): play the advisor's move for whatever decision is pending — the game is read from the table. Refused on ranked tables |
 | `bga_perform_action` | Any game: send any named action with raw args, as an escape hatch for actions no typed tool covers |
+| `bga_find_tables` | Any game: the tables open to join, with their players and whether each is ranked |
+| `bga_create_table` | Create a table: Friendly (unranked) by default, realtime or turn-based, with optional hot-seat players; opened to others unless it is a hot-seat game |
+| `bga_join_table` | Join an open table |
+| `bga_start_table` | Start a table you created, with the players seated |
+| `bga_accept_game_start` | Accept the start of a realtime game you joined |
+| `bga_leave_table` | Leave a table before its game starts (leaving a game in play is abandoning it) |
 
 **Moves are confirm-gated.** The first call sends nothing. It returns a preview and a
 `confirmToken`: the table, the game, the move, the current state, and whether the table
