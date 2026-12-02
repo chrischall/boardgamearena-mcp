@@ -101,27 +101,43 @@ In both modes the game's public client code (`x.boardgamearena.net`) and the wik
 ## Tables: find, create, join, start, leave
 
 From BGA's own site code (the svelte main bundle and `ly_metasite.js`, read
-2026-12-02), **from client code only: not yet seen to work live from this server**
-(`TABLE_CAVEAT` in src/tools/table-setup.ts says so in every preview). Each is an
-`ajaxcall`, which sends a GET with the token headers unless told to POST, like a
-game action. Tools: `bga_find_tables`, `bga_create_table`, `bga_join_table`,
-`bga_start_table`, `bga_accept_game_start`, `bga_leave_table`.
+2026-12-02). Each is an `ajaxcall`, which sends a GET with the token headers unless
+told to POST, like a game action. Tools: `bga_find_tables`, `bga_create_table`,
+`bga_join_table`, `bga_start_table`, `bga_accept_game_start`, `bga_leave_table`.
+
+**Verified live 2026-12-02** (the owner's account, Friendly Can't Stop tables, two
+hot-seat games played to the end): find, create (all four steps), open, start and
+leave. Join and accept were only seen **refused**, at the account's own table; joining
+someone else's table was not tried, so those two previews keep `TABLE_CAVEAT`.
 
 | Purpose | Request | Answer |
 |---|---|---|
 | Game ids | every page embeds `"game_list":[{id, name, display_name_en, premium, …}]` (1472 games) | the id `createnew` wants |
-| Open tables of a game | `GET tablemanager/tablemanager/tableinfos.html?status=open&games=<gameId>` | as "My tables" |
+| Open tables of a game | `GET tablemanager/tablemanager/tableinfos.html?status=open&games=<gameId>` | as "My tables"; statuses `open`, `asyncopen`, `tournamentopen` |
 | Create | `GET table/table/createnew.html?game=<gameId>&gamemode=realtime\|async&forceManual=true&is_meeting=false` | `data.table` = the new table id |
-| Game mode | `GET table/table/changeoption.html?table=<id>&id=201&value=<0 Normal \| 1 Friendly>` | |
+| Speed | `GET table/table/changeoption.html?table=<id>&id=200&value=<v>` | `"ok"` |
+| Game mode | `GET table/table/changeoption.html?table=<id>&id=201&value=<0 Normal \| 1 Friendly>` | `"ok"` |
 | Hot-seat player | `GET table/table/invitePlayer.html?table=<id>&player=-1&hotseat=<name>` (name ≤ 16 chars) | |
-| Open to others | `GET table/table/openTableNow.html?table=<id>` (a new table is not joinable until opened) | |
-| Join | `GET table/table/joingame.html?table=<id>` | |
-| Start | `GET table/table/startgame.html?table=<id>&autostart=true` | |
-| Accept a realtime start | `GET table/table/acceptGameStart.html?table=<id>` | may carry `destination` |
-| Leave | `GET table/table/quitgame.html?table=<id>&neutralized=true` | |
+| Open to others | `GET table/table/openTableNow.html?table=<id>` (a new table is not joinable until opened) | `"ok"`; status `open` |
+| Join | `GET table/table/joingame.html?table=<id>` | at your own table: refused "You already play at this table" |
+| Start | `GET table/table/startgame.html?table=<id>&autostart=true` | `"ok"`; status `play`. One seat: refused "Invalid player number for this game: 1" |
+| Accept a realtime start | `GET table/table/acceptGameStart.html?table=<id>` | with no start pending: a BGA service error |
+| Leave | `GET table/table/quitgame.html?table=<id>&neutralized=true` | `"ok"`; a table you alone sat at goes to `archive` |
 
-- `bga_create_table` sets Friendly mode (201 = 1) unless asked for a ranked table,
-  and opens the table to others unless it is a hot-seat game.
+- **Realtime or turn-based is option 200, not `gamemode`.** A `gamemode=realtime`
+  table came out `asyncinit` (turn-based). Option 200 values (Can't Stop's list):
+  0 / 1 / 2 realtime fast / normal / slow, 5 fixed time limit, 9 "No time limit •
+  with friends only", 10 and up turn-based (10 = 24 moves a day … 15 = 2 a day, the
+  lobby's turn-based default). `bga_create_table` sets 200 (1 or 15), THEN 201:
+  changing 200 reset 201 to 0 (Normal), and setting 201 = 1 on a realtime table moved
+  200 to 9. So a Friendly realtime table is friends-only on BGA.
+- Statuses: realtime `init` → `open` → `play`; turn-based `asyncinit` → `asyncopen` →
+  `asyncplay`; then `finished` / `archive`. A turn-based table whose seats are all
+  filled (e.g. by a hot-seat player) starts by itself (`asyncplay`) with no start call;
+  a realtime one waits for `startgame`. `bga_wait_for_turn` treats `play` and
+  `asyncplay` as in play.
+- Tournament tables (`tournamentopen`) are seated by their tournament, so
+  `bga_find_tables` leaves them out.
 - The lobby also knows `expressStart`, `changeWantedPlayers {minp, maxp}`,
   `fireplayer {player}` and `invitePlayer {player: <id>}` for a real player; the
   server does not send them.

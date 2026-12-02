@@ -207,6 +207,12 @@ describe('bga_wait_for_turn', () => {
     expect(p).toMatchObject({ your_turn: true, seat: 'hotseat', active_player: HS });
   });
 
+  it('a turn-based game in play (asyncplay) is not ended (live 2026-12-02: it was read as ended)', async () => {
+    h = await harnessFor(routes(DICE_CHOICE, tableRecord({ status: 'asyncplay' })));
+    const p = payload(await h.harness.callTool('bga_wait_for_turn', { table_id: TABLE_ID, timeout_seconds: 5 })) as Record<string, unknown>;
+    expect(p).toMatchObject({ ended: false, your_turn: true, state_name: 'diceChoice' });
+  });
+
   it('reports a finished table as ended', async () => {
     h = await harnessFor(routes(DICE_CHOICE, tableRecord({ status: 'archive', result: { endgame_reason: 'normal_end' } })));
     const p = payload(await h.harness.callTool('bga_wait_for_turn', { table_id: TABLE_ID, timeout_seconds: 5 })) as Record<string, unknown>;

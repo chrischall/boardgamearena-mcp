@@ -100,13 +100,15 @@ generic reads and a generic action tool.
   `WriteOutcomeUnknownError` and yields a `status: "unknown"` result, never a
   blind retry. Adding a move tool means adding it to MOVES in
   `tests/tool-annotations.test.ts` on purpose.
-- **Table set-up is from site code only.** `bga_find_tables`, `bga_create_table`,
-  `bga_join_table`, `bga_start_table`, `bga_accept_game_start` and `bga_leave_table`
-  (src/tools/table-setup.ts) send the lobby's own requests (docs/BGA-API.md "Tables"),
-  each `confirmWrite`-gated, but none has been seen to work live yet: every preview
-  carries `TABLE_CAVEAT`. Drop it, and update the docs, once a live run shows them
-  working. A new table is Friendly (option 201 = 1) unless `ranked: true`. Game ids come
-  from the `"game_list"` every page embeds.
+- **Table set-up** (src/tools/table-setup.ts, docs/BGA-API.md "Tables"): the lobby's
+  own requests, each `confirmWrite`-gated. Verified live 2026-12-02: find, create,
+  open, start, leave. Join and accept were only seen refused at the account's own
+  table, so they keep `TABLE_CAVEAT` (`verified: false`) until a live join of
+  another table works. **Realtime vs turn-based is option 200, not `gamemode`**: set
+  200 BEFORE 201 (changing 200 resets 201 to Normal). A new table is Friendly
+  (201 = 1) unless `ranked: true`; BGA then makes a realtime one friends-only
+  (200 = 9). A filled turn-based table starts itself (`asyncplay`); turn-based
+  games in play are `asyncplay`, not `play`.
 - **Context-group hints** (`src/tools/hints.ts`): every tool except the
   healthcheck is in group `work`. `bga_list_tables` is canonical (whats-new, with
   a `brief` view). `tests/mint-hints.test.ts` holds the intent table.

@@ -8,6 +8,13 @@
 //   (the lobby's loadTables("open", gameId)).
 // - create: table/table/createnew.html {game, gamemode: realtime|async, forceManual: true,
 //   is_meeting: false} → data.table (the new table id).
+// - speed: table/table/changeoption.html {table, id: 200, value} — option 200 decides
+//   realtime vs turn-based (values < 10 realtime, e.g. 1 Normal speed; >= 10 turn-based,
+//   e.g. 15 = 2 moves a day, the lobby's turn-based default). createnew's `gamemode` alone
+//   does NOT: live 2026-12-02 a `gamemode=realtime` table came out `asyncinit`, and
+//   setting 200 = 1 turned it `init` (realtime). Set it BEFORE 201: changing 200 reset
+//   201 to 0 (Normal), and setting 201 = 1 on a realtime table moved 200 to 9 ("No time
+//   limit • with friends only").
 // - game mode: table/table/changeoption.html {table, id: 201, value} — option 201 is
 //   "Game mode" (0 Normal = ranked, 1 Friendly). See isRanked (src/tables.ts).
 // - hot seat: table/table/invitePlayer.html {table, player: -1, hotseat: <name>}.
@@ -40,15 +47,23 @@ import { GATE, asRec, rankedNote, str } from './moves.js';
 type Rec = Record<string, unknown>;
 
 export const GAME_MODE_OPTION = '201';
+export const SPEED_OPTION = '200';
+/** Option 200 values: realtime Normal speed, and the lobby's turn-based default (2 moves a day). */
+export const SPEED = { realtime: 1, async: 15 } as const;
 export const HOTSEAT_PLAYER = -1;
 
-/** Said in every table preview until the endpoints have been seen to work live. */
+/**
+ * Said in the preview of a table request not yet seen to SUCCEED live. Verified live 2026-12-02:
+ * create (createnew, changeoption 200 and 201, invitePlayer hot seat, openTableNow), start and leave.
+ * Join and accept were only seen refused, at the account's own table ("You already play at this
+ * table"; accept with no start pending is a service error): joining someone else's table was not tried.
+ */
 export const TABLE_CAVEAT =
-  'These table requests come from Board Game Arena\'s own site code and had not yet been seen to work live from ' +
-  'this server when it was written: check the table on the site after.';
+  'This request comes from Board Game Arena\'s own site code and has not yet been seen to succeed live from ' +
+  'this server: check the table on the site after.';
 
 const TABLE_DERIVED =
-  'The requests come from BGA\'s own site code and are NOT yet live-verified: check the table on the site after.';
+  'The request comes from BGA\'s own site code and has not yet been seen to succeed live: check the table on the site after.';
 
 // ---------------------------------------------------------------------------
 // Games
@@ -113,6 +128,8 @@ interface TableWrite {
   preview: Rec;
   args: Rec;
   confirmToken: string | undefined;
+  /** The request has not yet been seen to succeed live. */
+  unverified?: boolean;
 }
 
 async function gate(ctx: ServerContext, w: TableWrite) {
@@ -124,7 +141,7 @@ async function gate(ctx: ServerContext, w: TableWrite) {
     target: w.target,
     revision: w.revision,
     request: { method: 'GET', path: w.requests[0]!.path, query: { steps: JSON.stringify(w.requests) } },
-    preview: { ...w.preview, caveat: TABLE_CAVEAT },
+    preview: { ...w.preview, ...(w.unverified ? { caveat: TABLE_CAVEAT } : {}) },
     args: w.args,
     confirmToken: w.confirmToken,
   });
@@ -157,6 +174,26 @@ async function tablePreview(client: BgaClient, tableId: number) {
   return { rec, me, ranked, view: { ...projectTable(rec, me), ranked: ranked ?? 'unknown', ranked_note: rankedNote(ranked) } };
 }
 
+/** A table option's value: the table list sends it flat, the single-table read as {value}. */
+function optionValue(rec: Rec, id: string): string | undefined {
+  const raw = asRec(rec.options)[id];
+  return str(raw && typeof raw === 'object' ? asRec(raw).value : raw);
+}
+
+/** Option 200 as words (the values BGA's Can't Stop options listed live, 2026-12-02). */
+export function speedLabel(v: string): string {
+  const n = Number(v);
+  const named: Record<number, string> = {
+    0: 'realtime, fast',
+    1: 'realtime, normal speed',
+    2: 'realtime, slow',
+    5: 'realtime, fixed time limit',
+    9: 'realtime, no time limit (friends only)',
+  };
+  if (named[n]) return named[n]!;
+  return Number.isFinite(n) && n >= 10 ? `turn-based (option 200 = ${v})` : `option 200 = ${v}`;
+}
+
 // ---------------------------------------------------------------------------
 // Tools
 
@@ -184,7 +221,15 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
         client.userId(),
       ]);
       const byId = phpAssoc(asRec(data).tables);
-      const all = Object.entries(byId).map(([id, t]) => projectTable({ id, ...asRec(t) }, me));
+      const recs = Object.entries(byId).map(([id, t]) => ({ id, ...asRec(t) }) as Rec);
+      // A tournament's tables are seated by the tournament, not joined from the lobby (live: status tournamentopen).
+      const tournament = recs.filter((r) => /^tournament/.test(str(r.status) ?? ''));
+      const all = recs
+        .filter((r) => !tournament.includes(r))
+        .map((r) => {
+          const speed = optionValue(r, SPEED_OPTION);
+          return { ...projectTable(r, me), ...(speed !== undefined ? { speed: speedLabel(speed) } : {}) };
+        });
       const max = limit ?? 20;
       return bgaResult({
         game: g.name,
@@ -193,6 +238,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
         count: all.length,
         tables: all.slice(0, max),
         ...(all.length > max ? { more: all.length - max } : {}),
+        ...(tournament.length > 0 ? { tournament_tables_left_out: tournament.length } : {}),
         next: all.length > 0 ? 'Join one with bga_join_table, or create your own with bga_create_table.' : 'None open: create one with bga_create_table.',
       });
     },
@@ -207,7 +253,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
         'ranking) and opened for other players to join. hotseat_players adds players you play yourself from the same ' +
         'device (BGA\'s hot seat) — a hot-seat game is not opened to others unless open is true. mode realtime ' +
         '(default) or async (turn-based). Start it with bga_start_table once the seats you want are filled. ' +
-        `Set ranked true only for a game you will play yourself. ${TABLE_DERIVED} ${RANKED_WARNING} ${GATE}`,
+        `Set ranked true only for a game you will play yourself. ${RANKED_WARNING} ${GATE}`,
       annotations: writeAnnotations('Create a game table', false),
       _meta: bgaMeta('change', { aliases: ['create a game', 'new table', 'start a new game', 'host a game'] }),
       inputSchema: z.object({
@@ -228,6 +274,8 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       const openIt = open ?? hotseat_players.length === 0;
       const steps: Array<{ path: string; query: Record<string, QueryValue> }> = [
         { path: 'table/table/createnew.html', query: { game: g.id, gamemode: mode, forceManual: true, is_meeting: false } },
+        // Speed first: it is what makes the table realtime or turn-based, and changing it resets the game mode.
+        { path: 'table/table/changeoption.html', query: { table: '<new table>', id: SPEED_OPTION, value: SPEED[mode] } },
         { path: 'table/table/changeoption.html', query: { table: '<new table>', id: GAME_MODE_OPTION, value: ranked ? 0 : 1 } },
         ...hotseat_players.map((name) => ({
           path: 'table/table/invitePlayer.html',
@@ -276,7 +324,9 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       const rest = steps.slice(1).map((s) => ({ ...s, query: { ...s.query, table: tableId } }));
       for (const s of rest) {
         const what = s.path.includes('changeoption')
-          ? `set ${ranked ? 'Normal (ranked)' : 'Friendly'} mode`
+          ? (s.query as Record<string, QueryValue>).id === SPEED_OPTION
+            ? `set ${mode === 'realtime' ? 'realtime' : 'turn-based'} speed`
+            : `set ${ranked ? 'Normal (ranked)' : 'Friendly'} mode`
           : s.path.includes('invitePlayer')
             ? `add hot-seat player ${String((s.query as Record<string, QueryValue>).hotseat)}`
             : 'open the table to other players';
@@ -295,21 +345,27 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
           });
         }
       }
-      let after: Rec | undefined;
+      let after: Awaited<ReturnType<typeof tablePreview>> | undefined;
       try {
-        after = (await tablePreview(client, Number(tableId))).view;
+        after = await tablePreview(client, Number(tableId));
       } catch {
         after = undefined;
       }
+      const status = after ? str(after.rec.status) : undefined;
+      const started = status === 'play' || status === 'asyncplay';
+      const speed = after ? optionValue(after.rec, SPEED_OPTION) : undefined;
       return minifiedResult({
         status: 'created',
         table_id: tableId,
         done,
-        ...(after ? { table: after } : {}),
+        ...(after ? { table: after.view } : {}),
+        ...(speed !== undefined ? { speed: speedLabel(speed) } : {}),
         page: `https://boardgamearena.com/table?table=${tableId}`,
-        next: hotseat_players.length > 0 && !openIt
-          ? 'Start it with bga_start_table.'
-          : 'Wait for players to join (bga_get_table shows the seats), then start it with bga_start_table.',
+        next: started
+          ? 'The game has already started (every seat is filled): wait for your turn with bga_wait_for_turn.'
+          : hotseat_players.length > 0 && !openIt
+            ? 'Start it with bga_start_table.'
+            : 'Wait for players to join (bga_get_table shows the seats), then start it with bga_start_table.',
       });
     },
   );
@@ -320,6 +376,8 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
     description: string;
     aliases: string[];
     destructive: boolean;
+    /** Seen to succeed live. */
+    verified: boolean;
     path: string;
     extra: Record<string, QueryValue>;
     verb: string;
@@ -330,7 +388,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       o.name,
       {
         title: o.title,
-        description: `${o.description} ${TABLE_DERIVED} ${RANKED_WARNING} ${GATE}`,
+        description: `${o.description}${o.verified ? '' : ` ${TABLE_DERIVED}`} ${RANKED_WARNING} ${GATE}`,
         annotations: writeAnnotations(o.title, o.destructive),
         _meta: bgaMeta('change', { aliases: o.aliases }),
         inputSchema: z.object({ table_id: tableIdArg, confirmToken: confirmTokenParam }),
@@ -349,6 +407,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
           preview: { table: p.view, ...(warning ? { warning } : {}) },
           args: { table_id },
           confirmToken,
+          unverified: !o.verified,
         });
         if (gated) return gated;
         const r = await sendOne(client, o.path, query, o.verb.toLowerCase(), String(table_id));
@@ -372,6 +431,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       'then accept with bga_accept_game_start. A turn-based table starts by itself when full.',
     aliases: ['join a game', 'join table', 'sit at table'],
     destructive: false,
+    verified: false,
     path: 'table/table/joingame.html',
     extra: {},
     verb: 'Join',
@@ -387,6 +447,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       'started the game is on: leaving it later counts as abandoning.',
     aliases: ['start the game', 'start table', 'launch game'],
     destructive: true,
+    verified: true,
     path: 'table/table/startgame.html',
     extra: { autostart: true },
     verb: 'Start',
@@ -401,6 +462,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       '(BGA asks every seated player to confirm). Accepting commits you to play it.',
     aliases: ['accept game start', 'ready to play', 'confirm start'],
     destructive: true,
+    verified: false,
     path: 'table/table/acceptGameStart.html',
     extra: {},
     verb: 'Accept the start of',
@@ -415,6 +477,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       'alone is removed). Leaving a game in play is abandoning it, which BGA penalises: concede inside the game instead.',
     aliases: ['leave table', 'quit table', 'cancel table'],
     destructive: true,
+    verified: true,
     path: 'table/table/quitgame.html',
     extra: { neutralized: true },
     verb: 'Leave',

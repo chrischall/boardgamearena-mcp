@@ -99,11 +99,14 @@ export async function waitForTurn(o: WaitOptions): Promise<WaitResult> {
   }
 }
 
+/** Table statuses of a game in play: realtime, and turn-based (`asyncplay`, live 2026-12-02). */
+const IN_PLAY = new Set(['play', 'asyncplay']);
+
 /** One poll of a table: ended (not in play), or whose turn it is. */
 async function pollTable(client: BgaClient, tableId: number): Promise<WaitPoll> {
   const rec = await getTableRecord(client, tableId);
   const status = str(rec.status) ?? 'unknown';
-  if (status !== 'play') {
+  if (!IN_PLAY.has(status)) {
     const reason = str(asRec(rec.result).endgame_reason);
     return { kind: 'ended', status, ...(reason !== undefined ? { endgame_reason: reason } : {}) };
   }
