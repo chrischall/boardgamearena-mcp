@@ -54,9 +54,9 @@ export const HOTSEAT_PLAYER = -1;
 
 /**
  * Said in the preview of a table request not yet seen to SUCCEED live. Verified live 2026-12-02:
- * create (createnew, changeoption 200 and 201, invitePlayer hot seat, openTableNow), start and leave.
- * Join and accept were only seen refused, at the account's own table ("You already play at this
- * table"; accept with no start pending is a service error): joining someone else's table was not tried.
+ * create (createnew, changeoption 200 and 201, invitePlayer hot seat, openTableNow), start, leave,
+ * and join (a stranger's open realtime table, left again before it started). Accept was only seen
+ * refused (no start pending: a service error); succeeding needs a real start at a joined table.
  */
 export const TABLE_CAVEAT =
   'This request comes from Board Game Arena\'s own site code and has not yet been seen to succeed live from ' +
@@ -180,6 +180,27 @@ function optionValue(rec: Rec, id: string): string | undefined {
   return str(raw && typeof raw === 'object' ? asRec(raw).value : raw);
 }
 
+const fill = (log: string, args: Rec) => log.replace(/\$\{(\w+)\}/g, (_, k: string) => str(args[k]) ?? k);
+const plain = (html: string) =>
+  html.replace(/<[^>]*>/g, '').replace(/&ge;/g, '≥').replace(/&le;/g, '≤').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+/**
+ * Who a table admits beyond its free seats, from the lobby record (live 2026-12-02): `level_filter`
+ * {log: "${up} and above", args: {up: "Strong players"}} ({log: ""} = anyone), `reputation_filter`
+ * as an HTML snippet ("☯ &ge; 85%"), and `filter_group_name` for a group-only table. A join outside
+ * them is refused ("Your category: Average players. This table is restricted to: …").
+ */
+export function restrictionsOf(rec: Rec): { restrictions?: string[] } {
+  const out: string[] = [];
+  const lf = asRec(rec.level_filter);
+  const lfText = typeof lf.log === 'string' && lf.log ? fill(lf.log, asRec(lf.args)) : '';
+  if (lfText) out.push(`level: ${lfText}`);
+  if (typeof rec.reputation_filter === 'string' && plain(rec.reputation_filter)) out.push(`reputation: ${plain(rec.reputation_filter)}`);
+  const group = str(rec.filter_group_name);
+  if (group) out.push(`group only: ${group}`);
+  return out.length > 0 ? { restrictions: out } : {};
+}
+
 /** Option 200 as words (the values BGA's Can't Stop options listed live, 2026-12-02). */
 export function speedLabel(v: string): string {
   const n = Number(v);
@@ -204,7 +225,8 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       title: 'Find open tables',
       description: untrustedDescription(
         'Find Board Game Arena tables of one game that are open for players to join: each with its id, players, ' +
-          'seats, whether it is ranked, and its page. Give the game\'s BGA name (as in its URL, e.g. cantstop) or ' +
+          'seats, whether it is ranked, its speed, who it admits (restrictions: level, reputation, group — BGA refuses a join ' +
+          'outside them) and its page. Give the game\'s BGA name (as in its URL, e.g. cantstop) or ' +
           `numeric id. Join one with bga_join_table, or make your own with bga_create_table. ${RANKED_WARNING} Read-only.`,
       ),
       annotations: readAnnotations('Find open tables'),
@@ -228,7 +250,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
         .filter((r) => !tournament.includes(r))
         .map((r) => {
           const speed = optionValue(r, SPEED_OPTION);
-          return { ...projectTable(r, me), ...(speed !== undefined ? { speed: speedLabel(speed) } : {}) };
+          return { ...projectTable(r, me), ...(speed !== undefined ? { speed: speedLabel(speed) } : {}), ...restrictionsOf(r) };
         });
       const max = limit ?? 20;
       return bgaResult({
@@ -383,6 +405,8 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
     verb: string;
     next: string;
     warn?: (rec: Rec, me: string) => string | undefined;
+    /** Re-read the table after sending and check the user is (true) or is not (false) seated. */
+    expectSeated?: boolean;
   }) =>
     server.registerTool(
       o.name,
@@ -404,7 +428,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
           target: String(table_id),
           revision: str(p.rec.status) ?? null,
           requests: [{ path: o.path, query }],
-          preview: { table: p.view, ...(warning ? { warning } : {}) },
+          preview: { table: { ...p.view, ...restrictionsOf(p.rec) }, ...(warning ? { warning } : {}) },
           args: { table_id },
           confirmToken,
           unverified: !o.verified,
@@ -412,10 +436,22 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
         if (gated) return gated;
         const r = await sendOne(client, o.path, query, o.verb.toLowerCase(), String(table_id));
         if (!r.ok) return r.result;
+        // BGA answers "ok" to a leave even at a table you were not at (live 2026-12-02): read the seats back.
+        let seated: boolean | undefined;
+        if (o.expectSeated !== undefined) {
+          try {
+            seated = p.me in phpAssoc((await getTableRecord(client, table_id)).players);
+          } catch {
+            seated = undefined;
+          }
+        }
+        const confirmed = seated === undefined || seated === o.expectSeated;
         return minifiedResult({
-          status: 'sent',
+          status: confirmed ? 'sent' : 'unconfirmed',
           table_id: String(table_id),
           action: o.verb,
+          ...(seated !== undefined ? { seated } : {}),
+          ...(confirmed ? {} : { warning: `Board Game Arena answered, but the table shows you ${seated ? 'still seated' : 'not seated'}: check it with bga_get_table.` }),
           ...(r.value !== null && r.value !== undefined ? { bga_answer: r.value } : {}),
           next: o.next,
         });
@@ -431,7 +467,8 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       'then accept with bga_accept_game_start. A turn-based table starts by itself when full.',
     aliases: ['join a game', 'join table', 'sit at table'],
     destructive: false,
-    verified: false,
+    verified: true,
+    expectSeated: true,
     path: 'table/table/joingame.html',
     extra: {},
     verb: 'Join',
@@ -478,13 +515,16 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
     aliases: ['leave table', 'quit table', 'cancel table'],
     destructive: true,
     verified: true,
+    expectSeated: false,
     path: 'table/table/quitgame.html',
     extra: { neutralized: true },
     verb: 'Leave',
     next: 'bga_list_tables shows your remaining tables.',
-    warn: (rec) =>
-      ['play', 'asyncplay'].includes(str(rec.status) ?? '')
-        ? 'This game is IN PLAY: leaving now abandons it, which Board Game Arena penalises (and may count as a loss).'
-        : undefined,
+    warn: (rec, me) =>
+      !(me in phpAssoc(rec.players))
+        ? 'You are not seated at this table, so there is nothing to leave.'
+        : ['play', 'asyncplay'].includes(str(rec.status) ?? '')
+          ? 'This game is IN PLAY: leaving now abandons it, which Board Game Arena penalises (and may count as a loss).'
+          : undefined,
   });
 }

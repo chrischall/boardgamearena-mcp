@@ -102,9 +102,9 @@ generic reads and a generic action tool.
   `tests/tool-annotations.test.ts` on purpose.
 - **Table set-up** (src/tools/table-setup.ts, docs/BGA-API.md "Tables"): the lobby's
   own requests, each `confirmWrite`-gated. Verified live 2026-12-02: find, create,
-  open, start, leave. Join and accept were only seen refused at the account's own
-  table, so they keep `TABLE_CAVEAT` (`verified: false`) until a live join of
-  another table works. **Realtime vs turn-based is option 200, not `gamemode`**: set
+  open, start, leave, join (a stranger's table, left before it started). Accept was only
+  seen refused, so it keeps `TABLE_CAVEAT` (`verified: false`). BGA answers a leave "ok"
+  even when you are not seated, so join and leave read the seats back. **Realtime vs turn-based is option 200, not `gamemode`**: set
   200 BEFORE 201 (changing 200 resets 201 to Normal). A new table is Friendly
   (201 = 1) unless `ranked: true`; BGA then makes a realtime one friends-only
   (200 = 9). A filled turn-based table starts itself (`asyncplay`); turn-based
