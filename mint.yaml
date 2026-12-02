@@ -7,30 +7,45 @@ summary: >-
   ranked games breaks BGA rules: use it at friendly / unranked tables.
 examples:
   - prompt: Is it my turn in any of my Board Game Arena games?
-    note: Checks the bridge and your sign-in with bga_healthcheck first.
+    note: Checks your Board Game Arena sign-in with bga_healthcheck first.
 #
-# Hosting note (a comment, not user-facing summary text): with BGA_USERNAME and
-# BGA_PASSWORD set (the default), the server signs in to Board Game Arena itself
-# and needs no browser or bridge. Without them it is a BROWSER-BRIDGE MCP that
-# reaches BGA through the user's signed-in tab via the fetchproxy bridge; a
-# bridged registration also needs runtime
-# `fly-shared`, `bridge: true` and `bridgePortEnv: BGA_WS_PORT`, which are
-# registration fields this manifest has no schema for (set them over the
-# control API). `state.dataDir` below is required for `bridge`.
+# Hosting note (a comment, not user-facing summary text): hosted, every
+# connector user signs in with their OWN Board Game Arena login, typed on the
+# authorize page (auth.fields below), and the server signs in to BGA directly
+# (src/transport-direct.ts). No browser or bridge is involved hosted.
+# Run locally without BGA_USERNAME / BGA_PASSWORD, it falls back to the
+# fetchproxy browser bridge instead (BGA_WS_PORT); that mode is for local
+# installs and is not part of this hosted shape.
+identity:
+  # One child per caller: the child signs in to BGA AS the caller, so two people
+  # sharing one child would share one signed-in session (one player's hands,
+  # one player's moves). Required for `auth` below.
+  perUserChild: true
+auth:
+  # Collected once on the connector's authorize page. There is no `flow`: BGA's
+  # sign-in is a single username/password post with no captcha, MFA or second
+  # exchange (docs/BGA-API.md, Transport), verified live 2026-12-02. No
+  # `autofill` hint on purpose: the authorize page is the host's origin, and a
+  # current-password hint would offer the person's saved host password into a
+  # field that is sent to BGA.
+  fields:
+    - name: BGA_USERNAME
+      label: Board Game Arena username
+      type: text
+      required: true
+      help: The username (or email) you sign in to boardgamearena.com with.
+    - name: BGA_PASSWORD
+      label: Board Game Arena password
+      type: password
+      required: true
+      help: >-
+        Your BGA password. Google, Apple or Facebook sign-ins must set a
+        password in BGA first. A rejected password is never retried (BGA locks
+        sign-in after 3 wrong attempts): reconnect with the right one instead.
 env:
-  - name: BGA_USERNAME
-    required: false
-    help: >-
-      Your Board Game Arena username (or email). With BGA_PASSWORD set too,
-      the server signs in to BGA itself (the default). Leave both empty to use
-      your signed-in browser through ContextMint Bridge instead.
-  - name: BGA_PASSWORD
-    secret: true
-    required: false
-    help: >-
-      Your Board Game Arena password (the account needs one: Google, Apple or
-      Facebook sign-ins must set a password in BGA first). A wrong password is
-      not retried, to avoid BGA's lockout after 3 attempts.
+  # BGA_USERNAME / BGA_PASSWORD are deliberately NOT here: hosted, they are asked
+  # of each user above, and an auth field may not name a host-set variable. A
+  # local, single-user install sets them in its MCP config or a .env.
   - name: BGA_WS_PORT
     required: false
     help: >-
@@ -41,21 +56,16 @@ env:
       Directory of game plugins (.js/.mjs) to load at startup, on top of the
       built-in games (default ~/.boardgamearena-mcp/plugins). A plugin for a
       built-in game replaces it.
-state:
-  dataDir: true
-  reason: >-
-    Bridge mode only (no BGA_USERNAME / BGA_PASSWORD). The fetchproxy identity lives at $HOME/.fetchproxy/identity/boardgamearena-mcp.json
-    (with its extension pin beside it) and the pair code derives from it.
-    Without a persistent $HOME every cold start mints a fresh identity and
-    re-prompts pairing in the browser; the API refuses bridge without it.
+# No `state` block: hosted, nothing needs to persist. The BGA session cookies
+# live in memory and one sign-in rebuilds them after a cold start. (Only the
+# local bridge fallback keeps files, its fetchproxy identity under $HOME.)
 egress:
   allow:
     # Only hosts the SERVER process dials. Matching is exact, so every redirect
     # hop is listed.
-    # Direct sign-in (BGA_USERNAME / BGA_PASSWORD set, the default): requests
-    # start at the apex, which 302s to the language host; the transport then
-    # pins that host (src/transport-direct.ts). Through the bridge instead, the
-    # browser tab dials BGA and these two are unused.
+    # The direct sign-in and every BGA request: they start at the apex, which
+    # 302s to the language host; the transport then pins that host
+    # (src/transport-direct.ts).
     - boardgamearena.com
     - en.boardgamearena.com
     # Both modes: a game's public client code (bga_game_actions,

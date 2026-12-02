@@ -72,6 +72,14 @@ broken, if any: the bridge, the extension pairing, or your BGA sign-in.
 Nothing else needs configuring. A rejected password or a signed-out browser shows up on
 the first call, with a message saying what to fix.
 
+## Hosted (claude.ai connector)
+
+The server can also run on [mcp-host](https://mcp.nullnet.app) as a claude.ai custom
+connector. When you connect, the authorize page asks for **your own** Board Game Arena
+username and password. Each person who connects gets their own server process, signed
+in as them, and no browser is involved. A wrong password is not retried: reconnect
+with the right one.
+
 ## Tools
 
 | Tool | What it does |
