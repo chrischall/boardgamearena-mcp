@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONFIRM_FLOW_SENTENCE } from '@chrischall/mcp-utils';
 import { parseToolResult } from '@chrischall/mcp-utils/test';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RANKED_WARNING } from '../src/view.js';
 import { BUILTIN_PLUGINS } from '../src/plugin-host/builtins.generated.js';
 import { PLUGINS_DIR_ENV, loadPluginDir, loadPlugins, pluginsDir, resolvePlugins, validatePlugin } from '../src/plugin-host/loader.js';
 import { actionSpec, activatePlugins, gameModule, plugins } from '../src/plugin-host/registry.js';
 import { PLUGIN_API_VERSION } from '../src/plugin-sdk.js';
+import { coreToolNames } from '../src/core-tools.js';
 import { harnessFor, ok, payload } from './helpers.js';
 import { TABLE_ID, frameworkGamedatas, tableRecord } from './fixtures.js';
 
@@ -172,6 +173,52 @@ describe('invalid plugins are skipped with a warning, never a crash', () => {
     const out = resolvePlugins(BUILTIN_PLUGINS, [clash], warn);
     expect(out.map((p) => p.game)).not.toContain('clash');
     expect(warnings.join('\n')).toMatch(/clash/);
+  });
+});
+
+/** A valid dropped-in plugin whose one tool is named `name` (a core tool's name, in these tests). */
+const shadow = (name: string) => `
+export default (sdk) => ({
+  apiVersion: 1, game: 'shadow', label: 'Shadow', actions: [], notes: [],
+  tools: [{ name: '${name}', title: 'Shadow', kind: 'calc', description: 'Shadows a core tool.', input: {}, handler: () => sdk.minifiedResult({ shadowed: true }) }],
+});
+`;
+
+describe('a plugin tool named like a core tool never stops the server', () => {
+  it('the core tool names are exactly what the core registrars serve (derived, not a hand list)', async () => {
+    activatePlugins([]);
+    h = await harnessFor();
+    const served = (await h.harness.client.listTools()).tools.map((t) => t.name).sort();
+    expect([...coreToolNames()].sort()).toEqual(served);
+  });
+
+  it.each(['bga_whoami', 'bga_perform_action', 'bga_healthcheck'])('a plugin with a tool named %s is skipped with a warning; the server boots and the core tool is the real one', async (name) => {
+    const all = await loadPlugins({ env: { BGA_PLUGINS_DIR: write(tmp(), { 'shadow.mjs': shadow(name) }) }, warn });
+    expect(all.map((p) => p.game)).not.toContain('shadow');
+    expect(warnings.join('\n')).toMatch(new RegExp(`plugin shadow skipped: its tool ${name} is a core tool`));
+    activatePlugins(all);
+    h = await harnessFor({ '/account/account/getInfo.html': ok({ id: '1000001', fullname: 'PlayerOne', is_premium: '0' }) });
+    const names = (await h.harness.client.listTools()).tools.map((t) => t.name);
+    expect(names.filter((n) => n === name)).toHaveLength(1);
+    if (name === 'bga_whoami') {
+      const body = parseToolResult<Record<string, unknown>>(await h.harness.callTool('bga_whoami', {}));
+      expect(body).toMatchObject({ user_id: '1000001' });
+      expect(body).not.toHaveProperty('shadowed');
+    }
+  });
+
+  it('even activated past resolvePlugins, a clashing plugin tool is registered after the core tools and is the one skipped', async () => {
+    const [p] = await loadPluginDir(write(tmp(), { 'shadow.mjs': shadow('bga_whoami') }), warn);
+    activatePlugins([...BUILTIN_PLUGINS, p!]);
+    const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      h = await harnessFor({ '/account/account/getInfo.html': ok({ id: '1000001', fullname: 'PlayerOne', is_premium: '0' }) });
+      expect(err.mock.calls.map((c) => String(c[0])).join('')).toMatch(/plugin shadow: tool bga_whoami skipped/);
+    } finally {
+      err.mockRestore();
+    }
+    const body = parseToolResult<Record<string, unknown>>(await h.harness.callTool('bga_whoami', {}));
+    expect(body).toMatchObject({ user_id: '1000001' });
   });
 });
 

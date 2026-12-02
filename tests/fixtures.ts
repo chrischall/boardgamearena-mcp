@@ -5,7 +5,7 @@ import { USER_ID } from './helpers.js';
 /**
  * Fixtures. The Can't Stop gamedatas + history are the live captures in
  * docs/recon (synthetic ids/names). The table records are SYNTHETIC and carry
- * only the fields docs/PLAN.md lists as verified for a table record.
+ * only the fields docs/BGA-API.md ("Reads") lists for a table record.
  */
 const recon = (name: string): unknown =>
   JSON.parse(readFileSync(fileURLToPath(new URL(`../docs/recon/${name}`, import.meta.url)), 'utf8'));
@@ -42,7 +42,7 @@ export function tableRecord(over: Record<string, unknown> = {}): Record<string, 
 
 /**
  * SYNTHETIC gamedatas for a game with no live capture yet (Pickomino,
- * Downforce): only the framework fields docs/PLAN.md lists as verified —
+ * Downforce): only the framework fields docs/BGA-API.md ("Reads") lists —
  * players, playerorder, gamestate {id, active_player, args}, gamestates
  * {id: {name, type, possibleactions}}, notifications {last_packet_id, move_nbr}.
  * No game-specific field is invented.

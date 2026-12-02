@@ -1,6 +1,6 @@
 // Tables, game state and history — the reads every game tool builds on.
 //
-// Wire facts (docs/PLAN.md, verified live 2026-12-01):
+// Wire facts (docs/BGA-API.md "Reads", verified live 2026-12-01):
 // - my tables: GET /tablemanager/tablemanager/tableinfos.html?playersfilter=<me>&status=play
 //   → data.tables (map keyed by table id; PHP `[]` when empty) + data.tableorder.
 //   Omitting `status` makes BGA time out.
@@ -10,7 +10,7 @@
 // - history: GET /<gameserver>/<game>/<game>/notificationHistory.html?table=<id>
 //   &from=0&privateinc=1&history=1 → data.data[] = {move_id, time, data:[{type, log, args}]}.
 //
-// Only the fields the plan lists are read by name; everything else passes
+// Only the fields docs/BGA-API.md lists are read by name; everything else passes
 // through untouched (the `full` views, and Can't Stop's game fields in
 // `game_data`).
 
