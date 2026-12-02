@@ -19,9 +19,8 @@ import { gameRefOf, getGamedatas, getTableRecord, stateName, turnOf, type GameRe
 
 type Rec = Record<string, unknown>;
 
-export const asRec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : {});
-export const str = (v: unknown): string | undefined =>
-  typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : undefined;
+export { asRec, str } from '../records.js';
+import { asRec, str } from '../records.js';
 
 /** The confirm-flow sentence every move tool's description ends with. */
 export const GATE = `${CONFIRM_FLOW_SENTENCE} ${CONFIRM_INJECTION_RULE}`;

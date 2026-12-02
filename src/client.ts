@@ -88,17 +88,8 @@ export function withQuery(path: string, query?: Record<string, QueryValue>): str
   return qs ? `${path}${path.includes('?') ? '&' : '?'}${qs}` : path;
 }
 
-/**
- * A PHP associative array as a plain object. PHP's `json_encode` emits an EMPTY
- * map as `[]` and a map whose keys are exactly 0..n-1 as a list (`["8"]` for
- * `{"0":"8"}`); both become the object they stand for. Anything that is not an
- * object or array becomes `{}`.
- */
-export function phpAssoc<T = unknown>(v: unknown): Record<string, T> {
-  if (Array.isArray(v)) return Object.fromEntries(v.map((x, i) => [String(i), x as T]));
-  if (v && typeof v === 'object') return v as Record<string, T>;
-  return {};
-}
+export { phpAssoc } from './records.js';
+import { phpAssoc } from './records.js';
 
 /** A fresh `lock` id (uuid v4) — BGA's client sends one with every game action. */
 export function newLockId(): string {
