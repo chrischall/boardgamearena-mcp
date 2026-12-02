@@ -1,79 +1,35 @@
 // Can't Stop tools: the advisor (read-only) and three confirm-gated moves.
 //
-// Moves follow BGA's framework client (docs/PLAN.md): GET
-// /<gameserver>/cantstop/cantstop/<action>.html?<args>&lock=<uuid v4>&table=<id>
-// &noerrortracking=true with the request-token header. That shape is derived
-// from BGA's own web client and was NOT yet sent live when this was written —
-// every preview says so, and the first real move belongs at a friendly /
-// unranked table.
-//
-// Each move is gated with mcp-utils `confirmWrite`: the first call reads the
-// table and answers a preview + confirmToken that binds the request (minus the
-// per-send `lock`), the signed-in account, the table and the game's move
-// number (`notifications.move_nbr`), so a token approved before the game moved
-// on is refused. The preview always says whether the table is ranked.
+// The moves go through the shared gate in ./moves.ts (framework-derived GET
+// action shape, confirmWrite bound to the table's move number, a preview that
+// says whether the table is ranked).
 
-import {
-  CONFIRM_FLOW_SENTENCE,
-  CONFIRM_INJECTION_RULE,
-  McpToolError,
-  confirmTokenParam,
-  confirmWrite,
-  minifiedResult,
-  toolAnnotations,
-  unknownOutcomeReason,
-  writeOrUnknown,
-} from '@chrischall/mcp-utils';
+import { McpToolError, confirmTokenParam } from '@chrischall/mcp-utils';
 import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { BgaApiError, newLockId, type BgaClient, type QueryValue } from '../client.js';
+import type { BgaClient, QueryValue } from '../client.js';
 import { adviseCantStop, bustProbability, normalizeBoard, optionsFromPossibleMoves } from '../games/cantstop.js';
-import { gameRefOf, getGamedatas, getTableRecord, isRanked, stateName, tableUrl, type GameRef } from '../tables.js';
+import { isRanked, stateName, tableUrl } from '../tables.js';
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta } from './hints.js';
 import { readAnnotations, tableIdArg } from './common.js';
+import {
+  GATE,
+  asRec,
+  gatedMove as sharedGatedMove,
+  moveAnnotations,
+  rankedNote,
+  readGameTable,
+  str,
+  type MovePlan,
+} from './moves.js';
 
 type Rec = Record<string, unknown>;
 
-const asRec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : {});
-const str = (v: unknown): string | undefined =>
-  typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : undefined;
-
-const GAME = 'cantstop';
-
-const GATE = `${CONFIRM_FLOW_SENTENCE} ${CONFIRM_INJECTION_RULE}`;
-
-const MOVE_CAVEAT =
-  'The move request follows Board Game Arena\'s own web client and had not yet been confirmed live when this ' +
-  'tool was written: make the first one at a friendly / unranked table and check the game page after.';
-
-/** What a preview says about the table's ranked status. */
-function rankedNote(ranked: boolean | undefined): string {
-  if (ranked === true) {
-    return 'This table is RANKED. Board Game Arena treats outside assistance in ranked games as cheating — ' +
-      'only send this if the move is your own decision.';
-  }
-  if (ranked === false) return 'This table is unranked (friendly).';
-  return 'Board Game Arena did not say whether this table is ranked — treat it as ranked.';
-}
+const GAME = { name: 'cantstop', label: "Can't Stop" };
 
 /** Read a Can't Stop table: record, where it is served, gamedatas and the signed-in user. */
-async function readTable(client: BgaClient, tableId: number) {
-  const rec = await getTableRecord(client, tableId);
-  const ref = gameRefOf(rec, tableId);
-  if (ref.game !== GAME) {
-    throw new BgaApiError(`Table ${tableId} is ${ref.game}, not Can't Stop.`, undefined, 'Use bga_get_game_state for other games.');
-  }
-  const [gd, me] = await Promise.all([getGamedatas(client, ref), client.userId()]);
-  return { rec, ref, gd, me };
-}
-
-interface MovePlan {
-  rec: Rec;
-  ref: GameRef;
-  gd: Rec;
-  me: string;
-}
+const readTable = (client: BgaClient, tableId: number) => readGameTable(client, tableId, GAME);
 
 /** A move is only offered in its own state, on your turn. */
 async function readForMove(client: BgaClient, tableId: number, expected: string): Promise<MovePlan> {
@@ -81,22 +37,20 @@ async function readForMove(client: BgaClient, tableId: number, expected: string)
   const state = stateName(t.gd) ?? 'unknown';
   if (state !== expected) {
     throw new McpToolError(`Table ${tableId} is in state ${state}, not ${expected}.`, {
-      
       hint: 'Read the table with bga_cantstop_advise to see which move it is waiting on.',
     });
   }
   const active = str(asRec(t.gd.gamestate).active_player);
   if (active !== t.me) {
     throw new McpToolError(`It is not your turn at table ${tableId}.`, {
-      
       hint: 'bga_list_tables shows which tables are waiting on you.',
     });
   }
   return t;
 }
 
-/** Gate, then send one game action; a sent-but-unanswered move is an "unknown" result, not an error. */
-async function gatedMove(
+/** A Can't Stop move through the shared gate. */
+function gatedMove(
   client: BgaClient,
   ctx: ServerContext,
   o: {
@@ -109,61 +63,13 @@ async function gatedMove(
     args: Rec;
     confirmToken: string | undefined;
   },
-): Promise<NonNullable<Awaited<ReturnType<typeof confirmWrite>>>> {
-  const { rec, ref, gd, me } = o.plan;
-  const ranked = isRanked(rec);
-  const path = `/${ref.gameserver}/${GAME}/${GAME}/${o.action}.html`;
-  const boundQuery = { ...o.gameArgs, table: ref.tableId, noerrortracking: true };
-  const moveNbr = str(asRec(gd.notifications).move_nbr);
-  const url = tableUrl(rec);
-  const gate = await confirmWrite(ctx, {
-    tool: o.tool,
-    action: `bga.cantstop.${o.action}`,
-    summary: o.summary,
-    account: `user ${me}`,
-    target: ref.tableId,
-    revision: moveNbr ?? null,
-    request: { method: 'GET', path, query: boundQuery },
-    preview: {
-      table: ref.tableId,
-      game: "Can't Stop",
-      ranked: ranked ?? 'unknown',
-      ranked_note: rankedNote(ranked),
-      ...(url ? { game_page: url } : {}),
-      ...o.preview,
-      note: 'A fresh lock id (uuid) is added to the request when it is sent, as BGA\'s own client does.',
-      caveat: MOVE_CAVEAT,
-    },
-    args: o.args,
-    confirmToken: o.confirmToken,
-  });
-  if (gate) return gate;
-  const sent = await writeOrUnknown(
-    () => client.bgaAction(path, { ...o.gameArgs, lock: newLockId(), table: ref.tableId, noerrortracking: true }),
-    (err) =>
-      minifiedResult({
-        status: 'unknown',
-        table_id: ref.tableId,
-        action: o.action,
-        warning:
-          `Board Game Arena did not confirm this move (${unknownOutcomeReason(err)}), so it may already have ` +
-          'been played. Re-read the table with bga_get_game_state or bga_cantstop_advise before trying again; ' +
-          'do not resend blindly.',
-      }),
-  );
-  if (!sent.ok) return sent.result;
-  return minifiedResult({
-    status: 'sent',
-    table_id: ref.tableId,
-    action: o.action,
-    move: o.summary,
-    ...(sent.value !== null && sent.value !== undefined ? { bga_answer: sent.value } : {}),
+) {
+  return sharedGatedMove(client, ctx, {
+    ...o,
+    gameLabel: GAME.label,
     next: 'Read the new position with bga_cantstop_advise.',
   });
 }
-
-const moveAnnotations = (title: string) =>
-  toolAnnotations({ title, readOnly: false, destructive: true, idempotent: false, openWorld: true });
 
 const die = z.coerce.number().int().min(1).max(6);
 

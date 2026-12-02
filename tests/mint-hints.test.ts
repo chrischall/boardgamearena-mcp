@@ -21,6 +21,16 @@ const EXPECTED_INTENT: Record<string, string> = {
   bga_cantstop_choose_dice: 'change',
   bga_cantstop_continue: 'change',
   bga_cantstop_confirm_bust: 'change',
+  bga_pickomino_advise: 'lookup',
+  bga_pickomino_roll: 'change',
+  bga_pickomino_take_die: 'change',
+  bga_pickomino_take_tile: 'change',
+  bga_downforce_bid: 'change',
+  bga_downforce_play_speed_card: 'change',
+  bga_downforce_move_car: 'change',
+  bga_downforce_decline_move: 'change',
+  bga_downforce_choose: 'change',
+  bga_perform_action: 'change',
 };
 
 interface Tool {

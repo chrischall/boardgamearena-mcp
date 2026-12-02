@@ -16,6 +16,9 @@ import { DEFAULT_PORT, FetchproxyTransport } from './transport-fetchproxy.js';
 import { registerHealthcheckTools } from './tools/healthcheck.js';
 import { registerTableTools } from './tools/tables.js';
 import { registerCantStopTools } from './tools/cantstop.js';
+import { registerPickominoTools } from './tools/pickomino.js';
+import { registerDownforceTools } from './tools/downforce.js';
+import { registerPerformActionTool } from './tools/perform-action.js';
 import { VERSION } from './version.js';
 
 const port = readPortEnv('BGA_WS_PORT', DEFAULT_PORT);
@@ -31,6 +34,9 @@ await runMcp({
     (server) => registerHealthcheckTools(server, client),
     (server) => registerTableTools(server, client),
     (server) => registerCantStopTools(server, client),
+    (server) => registerPickominoTools(server, client),
+    (server) => registerDownforceTools(server, client),
+    (server) => registerPerformActionTool(server, client),
   ],
   banner:
     `[boardgamearena-mcp] v${VERSION} — fetchproxy bridge on 127.0.0.1:${port}. Install ContextMint Bridge ` +

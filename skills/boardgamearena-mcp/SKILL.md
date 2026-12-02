@@ -39,6 +39,37 @@ when a table is ranked.
   when written — make the first move at an unranked table and check the page.
   An `unknown` status means the move may have been played: re-read, don't resend.
 
+## Pickomino
+
+- `bga_pickomino_advise {roll?, kept, grill, opponent_tops?, my_top?}` — exact
+  maths, no table read: faces 1-6 with 6 = worm (worth 5). With a roll, every
+  face you may keep (all dice of a face not kept yet) ranked by expected worms,
+  and whether to stop or roll on after; without one, stop now (which tile) or
+  roll again, with the next roll's bust chance. A worm is needed to take a tile;
+  a bust costs your top tile. Give the position from `bga_get_game_state`.
+- Moves, confirm-gated, on your turn: `bga_pickomino_roll {lastop}`,
+  `bga_pickomino_take_die {die, lastop}`, `bga_pickomino_take_tile {from, pid,
+  lastop}`. `lastop` (the last operation id BGA's client processed) is passed
+  explicitly; where BGA exposes it is not yet verified.
+
+## Downforce
+
+- Confirm-gated moves, ids passed raw (read them from `bga_get_game_state`):
+  `bga_downforce_bid {card | pass: true}`, `bga_downforce_play_speed_card
+  {card_id}`, `bga_downforce_move_car {color, destination, use_best?}`,
+  `bga_downforce_decline_move`, `bga_downforce_choose {choice: power |
+  joker_color | bet_color | color_to_remove | movement_order, value}`.
+
+## Any game
+
+- `bga_perform_action {table_id, action, args}` — confirm-gated escape hatch for
+  an action no typed tool covers; the preview says whether the current state
+  lists it in `possibleactions`. Prefer the typed tools.
+
+Every Pickomino, Downforce and generic action shape is derived from BGA's
+framework and the games' own client code, NOT yet live-verified: make the first
+one at an unranked table and check the game page after.
+
 ## In context groups
 
 All tools are in the `work` group. The canonical read is `bga_list_tables`

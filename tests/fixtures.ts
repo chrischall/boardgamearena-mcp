@@ -38,3 +38,33 @@ export function tableRecord(over: Record<string, unknown> = {}): Record<string, 
     ...over,
   };
 }
+
+/**
+ * SYNTHETIC gamedatas for a game with no live capture yet (Pickomino,
+ * Downforce): only the framework fields docs/PLAN.md lists as verified —
+ * players, playerorder, gamestate {id, active_player, args}, gamestates
+ * {id: {name, type, possibleactions}}, notifications {last_packet_id, move_nbr}.
+ * No game-specific field is invented.
+ */
+export function frameworkGamedatas(
+  o: { stateId?: number; stateName?: string; type?: string; possibleactions?: string[]; active?: string; moveNbr?: string } = {},
+): Record<string, unknown> {
+  const id = String(o.stateId ?? 10);
+  return {
+    players: {
+      [USER_ID]: { player_id: USER_ID, score: '0', color: 'ff0000', name: 'PlayerOne', zombie: 0, eliminated: 0 },
+      [OPPONENT_ID]: { player_id: OPPONENT_ID, score: '0', color: '0000ff', name: 'PlayerTwo', zombie: 0, eliminated: 0 },
+    },
+    playerorder: [USER_ID, OPPONENT_ID],
+    gamestate: { id, active_player: o.active ?? USER_ID, args: [] },
+    gamestates: {
+      [id]: {
+        name: o.stateName ?? 'playerTurn',
+        type: o.type ?? 'activeplayer',
+        possibleactions: o.possibleactions ?? [],
+        transitions: {},
+      },
+    },
+    notifications: { last_packet_id: o.moveNbr ?? '7', move_nbr: o.moveNbr ?? '7' },
+  };
+}

@@ -32,11 +32,21 @@ describe('tool annotations', () => {
       'bga_cantstop_choose_dice',
       'bga_cantstop_confirm_bust',
       'bga_cantstop_continue',
+      'bga_downforce_bid',
+      'bga_downforce_choose',
+      'bga_downforce_decline_move',
+      'bga_downforce_move_car',
+      'bga_downforce_play_speed_card',
       'bga_get_game_state',
       'bga_get_history',
       'bga_get_table',
       'bga_healthcheck',
       'bga_list_tables',
+      'bga_perform_action',
+      'bga_pickomino_advise',
+      'bga_pickomino_roll',
+      'bga_pickomino_take_die',
+      'bga_pickomino_take_tile',
     ]);
   });
 
@@ -48,19 +58,41 @@ describe('tool annotations', () => {
     expect(Object.entries(ann).filter(([, a]) => a?.readOnlyHint === true && a?.destructiveHint === true).map(([n]) => n)).toEqual([]);
   });
 
-  it('marks every tool open-world (all reach BGA through the browser bridge)', () => {
-    expect(Object.entries(ann).filter(([, a]) => a?.openWorldHint !== true).map(([n]) => n)).toEqual([]);
+  it('marks every tool that reaches BGA open-world; the pure Pickomino maths is closed-world', () => {
+    const PURE = ['bga_pickomino_advise'];
+    expect(Object.entries(ann).filter(([, a]) => a?.openWorldHint !== true).map(([n]) => n)).toEqual(PURE);
+    for (const n of PURE) expect(ann[n]?.openWorldHint, n).toBe(false);
   });
 
   it('the core reads are read-only and idempotent', () => {
-    for (const n of ['bga_list_tables', 'bga_get_table', 'bga_get_game_state', 'bga_get_history', 'bga_cantstop_advise']) {
+    for (const n of [
+      'bga_list_tables',
+      'bga_get_table',
+      'bga_get_game_state',
+      'bga_get_history',
+      'bga_cantstop_advise',
+      'bga_pickomino_advise',
+    ]) {
       expect(ann[n]?.readOnlyHint, n).toBe(true);
       expect(ann[n]?.idempotentHint, n).toBe(true);
     }
   });
 
   it('every move is a non-read, destructive (a move cannot be taken back), non-idempotent write — and nothing else is', () => {
-    const MOVES = ['bga_cantstop_choose_dice', 'bga_cantstop_confirm_bust', 'bga_cantstop_continue'];
+    const MOVES = [
+      'bga_cantstop_choose_dice',
+      'bga_cantstop_confirm_bust',
+      'bga_cantstop_continue',
+      'bga_downforce_bid',
+      'bga_downforce_choose',
+      'bga_downforce_decline_move',
+      'bga_downforce_move_car',
+      'bga_downforce_play_speed_card',
+      'bga_perform_action',
+      'bga_pickomino_roll',
+      'bga_pickomino_take_die',
+      'bga_pickomino_take_tile',
+    ];
     expect(Object.entries(ann).filter(([, a]) => a?.readOnlyHint === false).map(([n]) => n).sort()).toEqual(MOVES);
     for (const n of MOVES) {
       expect(ann[n]?.destructiveHint, n).toBe(true);

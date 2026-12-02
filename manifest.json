@@ -81,6 +81,46 @@
     {
       "name": "bga_cantstop_confirm_bust",
       "description": "Confirm a Can't Stop bust (confirm-gated; the preview says whether the table is ranked)"
+    },
+    {
+      "name": "bga_pickomino_advise",
+      "description": "Pickomino advice by exact maths: which face to keep, and whether to stop or roll on (no table read)"
+    },
+    {
+      "name": "bga_pickomino_roll",
+      "description": "Roll the dice in your Pickomino turn (confirm-gated; action shape not yet live-verified)"
+    },
+    {
+      "name": "bga_pickomino_take_die",
+      "description": "Keep all dice of one face in your Pickomino turn (confirm-gated; action shape not yet live-verified)"
+    },
+    {
+      "name": "bga_pickomino_take_tile",
+      "description": "Stop and take a Pickomino tile from the grill or an opponent (confirm-gated; action shape not yet live-verified)"
+    },
+    {
+      "name": "bga_downforce_bid",
+      "description": "Bid a card or pass in a Downforce car auction (confirm-gated; action shape not yet live-verified)"
+    },
+    {
+      "name": "bga_downforce_play_speed_card",
+      "description": "Play a Downforce speed card (confirm-gated; action shape not yet live-verified)"
+    },
+    {
+      "name": "bga_downforce_move_car",
+      "description": "Move a Downforce car to a destination space (confirm-gated; action shape not yet live-verified)"
+    },
+    {
+      "name": "bga_downforce_decline_move",
+      "description": "Decline a Downforce movement (confirm-gated; action shape not yet live-verified)"
+    },
+    {
+      "name": "bga_downforce_choose",
+      "description": "Answer a Downforce choice: power, joker / bet / removed colour, movement order (confirm-gated)"
+    },
+    {
+      "name": "bga_perform_action",
+      "description": "Send any game action at a Board Game Arena table (confirm-gated escape hatch; not yet live-verified)"
     }
   ]
 }

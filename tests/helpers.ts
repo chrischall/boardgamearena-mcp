@@ -4,6 +4,9 @@ import type { BgaTransport, BridgeProbeResult, BridgeStatus, FetchInit, FetchRes
 import { registerHealthcheckTools } from '../src/tools/healthcheck.js';
 import { registerTableTools } from '../src/tools/tables.js';
 import { registerCantStopTools } from '../src/tools/cantstop.js';
+import { registerPickominoTools } from '../src/tools/pickomino.js';
+import { registerDownforceTools } from '../src/tools/downforce.js';
+import { registerPerformActionTool } from '../src/tools/perform-action.js';
 
 /** Synthetic values only — never a real token or account id. */
 export const TOKEN = 'SynthTok0123456';
@@ -67,7 +70,14 @@ export function makeClient(routes: Record<string, unknown> = {}) {
   return { transport, client };
 }
 
-export const ALL_REGISTRARS = [registerHealthcheckTools, registerTableTools, registerCantStopTools];
+export const ALL_REGISTRARS = [
+  registerHealthcheckTools,
+  registerTableTools,
+  registerCantStopTools,
+  registerPickominoTools,
+  registerDownforceTools,
+  registerPerformActionTool,
+];
 
 export async function harnessFor(routes: Record<string, unknown> = {}) {
   const { transport, client } = makeClient(routes);
