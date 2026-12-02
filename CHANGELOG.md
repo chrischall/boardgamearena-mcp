@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/chrischall/boardgamearena-mcp/compare/v0.1.0...v0.2.0) (2026-12-02)
+
+
+### Features
+
+* **hosting:** ask each connector user for their own Board Game Arena login ([#14](https://github.com/chrischall/boardgamearena-mcp/issues/14)) ([5218c6b](https://github.com/chrischall/boardgamearena-mcp/commit/5218c6be59061d7f29b4245d6233bd9c044da5b1))
+
 ## 0.1.0 (2026-12-02)
 
 
