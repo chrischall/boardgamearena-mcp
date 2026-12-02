@@ -146,14 +146,24 @@ function scorePlan(p: HeatPosition, cards: HeatCard[], gear: number): HeatPlan {
       continue;
     }
     worstCost = Math.max(worstCost, cost);
-    // Look one turn ahead: next turn the car can only shift down one gear, and plays about one
-    // speed per card at the least. Arriving in a high gear just before a tight corner forces Heat.
+    // Look one turn ahead: next turn the car can shift down one gear (two for 1 of the Heat left)
+    // and plays at least one speed per card. Arriving in a high gear just before a tight corner
+    // forces Heat over it, and with too little Heat left that is a spin-out next turn.
     const next = cornersCrossed(p, p.path.length - 1).find((c) => c.steps > s);
     let ahead = 0;
     if (next) {
       const spaces = next.steps - s - 1;
-      const minNext = Math.max(1, gear - 1);
-      if (minNext > spaces) ahead = Math.max(0, minNext - next.limit) * heatValue;
+      const options = [
+        { gear: Math.max(1, gear - 1), shift: 0 },
+        ...(left >= 1 && gear - 2 >= 1 ? [{ gear: gear - 2, shift: 1 }] : []),
+      ];
+      ahead = Math.min(
+        ...options.map((o) => {
+          if (o.gear <= spaces) return o.shift * heatValue; // can stay short of the line
+          const forced = Math.max(0, o.gear - next.limit) + o.shift;
+          return forced > left ? SPIN_COST + 3 * (o.gear >= 3 ? 2 : 1) : forced * heatValue;
+        }),
+      );
     }
     score += chance * (s - heatValue * cost - ahead);
   }

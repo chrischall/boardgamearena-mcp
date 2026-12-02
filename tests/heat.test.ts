@@ -67,6 +67,16 @@ describe('adviseHeatPlan', () => {
     expect(a.best.spin_chance).toBeCloseTo(0.5);
   });
 
+  it('does not stop just short of a tight corner in a gear it cannot get down from in time (a spin-out next turn)', () => {
+    const far = {
+      corners: { '18': { speed: 2, sector: range(18, 40) }, '40': { speed: 9, sector: [...range(40, 60), ...range(0, 18)] } },
+    };
+    const gd = { ...gdAt({ cell: 0, gear: 4, heat: 0, hand: { 1: 4, 2: 4, 3: 4, 4: 4, 5: 1, 6: 1 } }), circuitDatas: far };
+    const a = adviseHeatPlan(heatPosition(gd, '7'));
+    // 16 lands 1 space short of the limit-2 corner in gear 4 with no Heat: next turn's 3+ cards spin out.
+    expect(a.best.max_speed).toBeLessThan(16);
+  });
+
   it('cannot shift two gears without Heat to pay for it', () => {
     const gd = gdAt({ cell: 31, gear: 1, heat: 0, hand: { 1: 4, 2: 4, 3: 4, 4: 4, 5: 3, 6: 3, 7: 2 } });
     const a = adviseHeatPlan(heatPosition(gd, '7'));
