@@ -182,7 +182,8 @@ export function registerTableTools(server: McpServer, client: BgaClient): void {
           .optional()
           .describe(
             'brief (default): the state (id, name, type, possible actions, args, active player), your_turn, ' +
-              'players, move number and the game\'s own fields under game_data; "full": the whole gamedatas as ' +
+              'players, move number and the game\'s own fields under game_data (over 20,000 chars: game_data_outline ' +
+              'instead; read a part with bga_game_data {path}); "full": the whole gamedatas as ' +
               'BGA sends it (state definitions included) plus state_name and the table summary.',
           ),
       }),

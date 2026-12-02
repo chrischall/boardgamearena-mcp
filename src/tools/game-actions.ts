@@ -2,7 +2,7 @@
 // client code (../game-code.ts). With bga_get_game_state (what is on offer)
 // and bga_perform_action (send one), it lets the model play a game no typed
 // tool covers. Read-only: it reads the table, the game page (for the code
-// version) and the public code; it sends nothing.
+// version, remembered per table for 5 minutes) and the public code; it sends nothing.
 
 import { McpToolError } from '@chrischall/mcp-utils';
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -23,6 +23,9 @@ const HOW_TO_SEND =
   'reads. A key marked json is sent as a JSON string (e.g. "[12,14]"). The tool adds lock, table and, for a ' +
   'hot-seat seat, testuser. BGA refuses a wrong move with an error message and plays nothing: read it, fix, retry.';
 
+/** How long a table's game-page read (code version and files) is reused: a release can change them. */
+const GAME_PAGE_TTL_MS = 5 * 60_000;
+
 interface Code {
   version: string;
   files: string[];
@@ -33,7 +36,14 @@ export function registerGameActionsTool(server: McpServer, client: BgaClient): v
   /** Code already read, by game/version (a few games at most in one session). */
   const cache = new Map<string, Code>();
 
-  const readCode = async (game: string, gameserver: string, tableId: string): Promise<Code> => {
+  /** The game page's code version and file list, by table, for GAME_PAGE_TTL_MS: the page is large. */
+  const pages = new Map<string, { version: string; files: string[]; at: number }>();
+
+  const readPage = async (game: string, gameserver: string, tableId: string) => {
+    const key = `${gameserver}/${game}/${tableId}`;
+    const hit = pages.get(key);
+    if (hit && Date.now() - hit.at < GAME_PAGE_TTL_MS) return hit;
+    pages.delete(key);
     const html = await client.pageGet(`/${gameserver}/${game}`, { table: tableId });
     const version = codeVersionOf(html, game);
     if (!version) {
@@ -41,12 +51,20 @@ export function registerGameActionsTool(server: McpServer, client: BgaClient): v
         hint: 'Open the table in the browser once, then retry; or read the actions from bga_get_game_state.',
       });
     }
+    const page = { version, files: codeFilesOf(html, game), at: Date.now() };
+    if (pages.size >= 32) pages.delete(pages.keys().next().value!);
+    pages.set(key, page);
+    return page;
+  };
+
+  const readCode = async (game: string, gameserver: string, tableId: string): Promise<Code> => {
+    const { version, files: listed } = await readPage(game, gameserver, tableId);
     const key = `${game}/${version}`;
     const hit = cache.get(key);
     if (hit) return hit;
     const files: string[] = [];
     const texts: string[] = [];
-    for (const f of codeFilesOf(html, game)) {
+    for (const f of listed) {
       const t = await client.codeGet(game, version, f);
       if (t !== undefined) {
         files.push(f);

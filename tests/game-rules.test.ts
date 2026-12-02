@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseToolResult } from '@chrischall/mcp-utils/test';
-import { harnessFor, ok } from './helpers.js';
+import { ALL_REGISTRARS, StubTransport, harnessFor, ok } from './helpers.js';
+import { createTestHarness } from '@chrischall/mcp-utils/test';
+import { BgaClient } from '../src/client.js';
 import { TABLE_ID, tableRecord } from './fixtures.js';
 
 // bga_game_rules: synthetic game "racer" — its catalogue entry (gameDetails, {status, results}),
@@ -133,5 +135,70 @@ describe('bga_game_rules', () => {
   it('needs a table or a game', async () => {
     const { res } = await call({});
     expect(res.isError).toBe(true);
+  });
+
+  describe('when the wiki fails, BGA\'s own details still come back', () => {
+    const withWiki = async (wikiAnswer: () => Promise<{ status: number; body: string }>) => {
+      const transport = new StubTransport({ [TABLE_PATH]: ok(rec), [DETAILS]: details });
+      let wikiReads = 0;
+      const codeFetch = async (url: string) => {
+        if (url.startsWith('https://en.doc.boardgamearena.com/')) {
+          wikiReads++;
+          return wikiAnswer();
+        }
+        return { status: 404, body: '' };
+      };
+      const client = new BgaClient({ transport, codeFetch });
+      const harness = await createTestHarness((s) => {
+        for (const r of ALL_REGISTRARS) r(s, client);
+      });
+      h = { transport, client, harness, codeAsked: [] };
+      return { harness, transport, reads: () => wikiReads };
+    };
+    type Degraded = Out & { rules_unavailable?: string; tips_unavailable?: string };
+
+    it('a thrown fetch (wiki unreachable): details, ratings, options and rulebooks, plus rules_unavailable', async () => {
+      const { harness, transport, reads } = await withWiki(async () => {
+        throw new TypeError('fetch failed');
+      });
+      const res = await harness.callTool('bga_game_rules', { table_id: TABLE_ID });
+      expect(res.isError).toBeFalsy();
+      const out = parseToolResult<Degraded>(res);
+      expect(out.name).toBe('Racer');
+      expect(out.about).toBe('Race cars.\nMind the heat.');
+      expect(out.ratings).toEqual({ complexity: 3, strategy: 4, luck: 2, interaction: 1 });
+      expect(out.table_options!.length).toBeGreaterThan(0);
+      expect(out.rulebooks.map((r) => r.label)).toEqual(['Advanced rules', 'Rulebook']);
+      expect(out.rules).toBeNull();
+      expect(out.tips).toBeNull();
+      expect(out.rules_unavailable).toMatch(/fetch failed/);
+      expect(out.tips_unavailable).toMatch(/fetch failed/);
+      // A failed read is not cached: the next call asks the wiki again (and BGA again).
+      const before = reads();
+      const detailsBefore = transport.apiCalls.filter((c) => c.path.startsWith(DETAILS)).length;
+      await harness.callTool('bga_game_rules', { game: 'racer' });
+      expect(reads()).toBe(before + 2);
+      expect(transport.apiCalls.filter((c) => c.path.startsWith(DETAILS)).length).toBe(detailsBefore + 1);
+    });
+
+    it('an HTTP 503 from the wiki: rules_unavailable names it', async () => {
+      const { harness } = await withWiki(async () => ({ status: 503, body: '' }));
+      const res = await harness.callTool('bga_game_rules', { game: 'racer' });
+      expect(res.isError).toBeFalsy();
+      const out = parseToolResult<Degraded>(res);
+      expect(out.name).toBe('Racer');
+      expect(out.rules).toBeNull();
+      expect(out.rules_unavailable).toMatch(/503/);
+      expect(out.tips_unavailable).toMatch(/503/);
+    });
+
+    it('when both wiki reads work, the entry is cached and nothing is marked unavailable', async () => {
+      const { harness, reads } = await withWiki(async () => ({ status: 200, body: wiki(RULES) }));
+      const out = parseToolResult<Degraded>(await harness.callTool('bga_game_rules', { game: 'racer' }));
+      expect(out.rules_unavailable).toBeUndefined();
+      expect(out.tips_unavailable).toBeUndefined();
+      await harness.callTool('bga_game_rules', { game: 'racer' });
+      expect(reads()).toBe(2);
+    });
   });
 });

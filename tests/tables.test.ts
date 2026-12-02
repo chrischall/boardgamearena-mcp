@@ -303,6 +303,29 @@ describe('bga_get_game_state', () => {
     expect(p.game_data).not.toHaveProperty('players');
   });
 
+  it('brief: game data over 20,000 chars comes back as an outline with a pointer to bga_game_data', async () => {
+    // A synthetic card catalogue big enough to bury the state (the cap bga_game_data uses).
+    const cards = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [String(1000 + i), { name: `Card ${i}`, text: 'x'.repeat(60), cost: i % 7 }]));
+    const big = { ...cantstopGamedatas, cards };
+    expect(JSON.stringify(cards).length).toBeGreaterThan(20_000);
+    const { result } = await call({ [TABLE_PATH]: ok(tableRecord()), [GAMEDATAS]: ok({ data: big }) }, 'bga_get_game_state', { table_id: TABLE_ID });
+    const p = body(result);
+    expect(p).not.toHaveProperty('game_data');
+    const o = p.game_data_outline as Record<string, unknown>;
+    expect(o.cards).toMatchObject({ type: 'object', size: 400, keys: expect.arrayContaining(['1000']), each: { keys: ['name', 'text', 'cost'] } });
+    expect(o).toHaveProperty('columns');
+    expect(o).not.toHaveProperty('gamestates');
+    expect(String(p.game_data_note)).toMatch(/bga_game_data/);
+    expect(String(p.game_data_note)).toMatch(/path/);
+    // The state itself is still all there.
+    expect(p.state).toMatchObject({ name: 'continueChoice' });
+    expect(JSON.stringify(p).length).toBeLessThan(20_000);
+    // view: "full" is unchanged: everything, as sent.
+    await h!.harness.close();
+    const full = body((await call({ [TABLE_PATH]: ok(tableRecord()), [GAMEDATAS]: ok({ data: big }) }, 'bga_get_game_state', { table_id: TABLE_ID, view: 'full' })).result);
+    expect(full.cards).toEqual(cards);
+  });
+
   it('full: gamedatas as sent, plus state_name', async () => {
     const { result } = await call(routes, 'bga_get_game_state', { table_id: TABLE_ID, view: 'full' });
     const p = body(result) as Record<string, unknown>;

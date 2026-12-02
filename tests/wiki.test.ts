@@ -44,3 +44,33 @@ describe('pickSection', () => {
     expect(pickSection(text, 'zzz')).toBeUndefined();
   });
 });
+
+describe('wikiToText on adversarial lines (the wiki is player-written)', () => {
+  const fast = (label: string, wikitext: string) =>
+    it(`${label} parses in under 100 ms`, () => {
+      const t = performance.now();
+      wikiToText(wikitext);
+      expect(performance.now() - t).toBeLessThan(100);
+    });
+  fast('"==" + 20000 spaces + "x"', '==' + ' '.repeat(20000) + 'x');
+  fast('"=" + 20000 spaces + "x"', '=' + ' '.repeat(20000) + 'x');
+  fast('"[[" x 32000', '[['.repeat(32000));
+  fast('"[//x" x 32000', '[//x'.repeat(32000));
+  fast('"[//a " x 32000', '[//a '.repeat(32000));
+  fast('"<a" x 32000', '<a'.repeat(32000));
+  fast('"= a" + 20000 spaces + "b =" (a level-1 heading)', '= a' + ' '.repeat(20000) + 'b =');
+  fast('a table cell of "a=b" x 32000', '|' + 'a=b'.repeat(32000));
+
+  it('headings keep their meaning: the level is the shorter run of =, capped at 6', () => {
+    expect(wikiToText('===A==').sections).toEqual([{ title: '=A', level: 2 }]);
+    expect(wikiToText('== A ===').sections).toEqual([{ title: 'A =', level: 2 }]);
+    expect(wikiToText('======== A ========').sections).toEqual([{ title: '== A ==', level: 6 }]);
+    expect(wikiToText('==a==b==').sections).toEqual([{ title: 'a==b', level: 2 }]);
+    expect(wikiToText('====').sections).toEqual([{ title: '', level: 2 }]);
+    expect(wikiToText('===').sections).toEqual([{ title: '=', level: 1 }]);
+    expect(wikiToText('= Top =').sections).toEqual([{ title: 'Top', level: 1 }]);
+    expect(wikiToText('==').sections).toEqual([{ title: '', level: 1 }]);
+    expect(wikiToText('=').sections).toEqual([]);
+    expect(wikiToText(' == A ==').sections).toEqual([]);
+  });
+});
