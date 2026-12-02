@@ -6,8 +6,8 @@
 // from the game's own BGA client bundle — `RollDice {lastop}`,
 // `getadie {die, lastop}`, `getatile {from, pid, lastop}` — and are sent with
 // the shared framework action shape in ./moves.ts. `lastop` is the id of the
-// last operation the client processed; where it lives in BGA's data is not yet
-// known, so every move takes it as an explicit argument.
+// last operation the client processed: the highest `op_id` in gamedatas `op`
+// (seen live 2026-12-01), which the tools read when it is not given.
 
 import { McpToolError, confirmTokenParam, minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -29,12 +29,22 @@ const rawArg = (what: string) =>
   z.union([z.number(), z.string().min(1).max(100)]).describe(what);
 
 const lastopArg = rawArg(
-  'The id of the last game operation your BGA client processed (`lastop` in the game\'s own client). Where ' +
-    'BGA exposes it is not yet verified — take it from the game page / history; BGA refuses a stale one.',
-);
+  'Optional: the id of the last game operation (`lastop` in the game\'s own client). Omit it: the tool reads the ' +
+    'highest op_id from the table\'s game state. BGA refuses a stale one.',
+).optional();
 
 const LASTOP_NOTE =
-  'Needs `lastop`, the id of the last operation BGA\'s client processed, passed explicitly.';
+  'Sends `lastop`, the id of the last game operation, read from the table unless given.';
+
+/** The highest op_id in a Pickomino gamedatas `op` log: the `lastop` BGA's client would send. */
+export function latestOp(gd: Record<string, unknown>): number | undefined {
+  const op = gd.op;
+  if (!op || typeof op !== 'object') return undefined;
+  const ids = Object.values(op as Record<string, unknown>)
+    .map((o) => Number((o as { op_id?: unknown })?.op_id))
+    .filter((n) => Number.isInteger(n));
+  return ids.length > 0 ? Math.max(...ids) : undefined;
+}
 
 export function registerPickominoTools(server: McpServer, client: BgaClient): void {
   server.registerTool(
@@ -90,10 +100,16 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
     `${RANKED_WARNING} ${GATE}`;
 
   /** Read the table, refuse another game or someone else's turn. */
-  const plan = async (tableId: number) => {
+  const plan = async (tableId: number, given: number | string | undefined) => {
     const p = await readGameTable(client, tableId, GAME);
     refuseIfNotMyTurn(p, 'bga_list_tables shows which tables are waiting on you.');
-    return p;
+    const op = given ?? latestOp(p.gd);
+    if (op === undefined) {
+      throw new McpToolError(`Table ${tableId}'s game state has no operation log to take \`lastop\` from.`, {
+        hint: 'Pass lastop explicitly.',
+      });
+    }
+    return { p, op };
   };
   const next = 'Read the new position with bga_get_game_state.';
 
@@ -110,15 +126,15 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
       inputSchema: z.object({ table_id: tableIdArg, lastop: lastopArg, confirmToken: confirmTokenParam }),
     },
     async ({ table_id, lastop, confirmToken }, ctx) => {
-      const p = await plan(table_id);
+      const { p, op } = await plan(table_id, lastop);
       return gatedMove(client, ctx, {
         tool: 'bga_pickomino_roll',
         gameLabel: GAME.label,
         action: 'RollDice',
         summary: `Roll the dice at Pickomino table ${p.ref.tableId}`,
         plan: p,
-        gameArgs: { lastop },
-        preview: { move: 'Roll the remaining dice', lastop, ...stateNote(p) },
+        gameArgs: { lastop: op },
+        preview: { move: 'Roll the remaining dice', lastop: op, ...stateNote(p) },
         args: { table_id, lastop },
         confirmToken,
         next,
@@ -145,7 +161,7 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
       }),
     },
     async ({ table_id, die, lastop, confirmToken }, ctx) => {
-      const p = await plan(table_id);
+      const { p, op } = await plan(table_id, lastop);
       const label = String(die) === '6' ? 'Keep the worms (die 6)' : `Keep die ${die}`;
       return gatedMove(client, ctx, {
         tool: 'bga_pickomino_take_die',
@@ -153,8 +169,8 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
         action: 'getadie',
         summary: `${label} at Pickomino table ${p.ref.tableId}`,
         plan: p,
-        gameArgs: { die, lastop },
-        preview: { move: label, die, lastop, ...stateNote(p) },
+        gameArgs: { die, lastop: op },
+        preview: { move: label, die, lastop: op, ...stateNote(p) },
         args: { table_id, die, lastop },
         confirmToken,
         next,
@@ -182,15 +198,15 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
       }),
     },
     async ({ table_id, from, pid, lastop, confirmToken }, ctx) => {
-      const p = await plan(table_id);
+      const { p, op } = await plan(table_id, lastop);
       return gatedMove(client, ctx, {
         tool: 'bga_pickomino_take_tile',
         gameLabel: GAME.label,
         action: 'getatile',
         summary: `Take a tile (from ${from}, pid ${pid}) at Pickomino table ${p.ref.tableId}`,
         plan: p,
-        gameArgs: { from, pid, lastop },
-        preview: { move: 'Stop and take a tile', from, pid, lastop, ...stateNote(p) },
+        gameArgs: { from, pid, lastop: op },
+        preview: { move: 'Stop and take a tile', from, pid, lastop: op, ...stateNote(p) },
         args: { table_id, from, pid, lastop },
         confirmToken,
         next,

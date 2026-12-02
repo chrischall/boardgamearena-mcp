@@ -100,6 +100,29 @@ describe('bga_pickomino_roll', () => {
     expect((sent[0] as { headers?: Record<string, string> }).headers?.['X-Request-Token']).toBe(TOKEN);
   });
 
+  it('without lastop, sends the highest op_id in gamedatas.op (live-verified 2026-12-01)', async () => {
+    const gd = {
+      ...frameworkGamedatas(),
+      op: {
+        '2': { op_id: '2', op_op: 'WHOAMI', op_args: '0,2,1', op_player: '0' },
+        '12': { op_id: '12', op_op: 'DADI', op_args: '0,6,3,3', op_player: '0' },
+        '9': { op_id: '9', op_op: 'PRESI', op_args: '0,2,5,15,5', op_player: '0' },
+      },
+    };
+    const t = await setup(routes(gd, undefined, { [ACT('RollDice')]: ok(null) }));
+    const first = parseToolResult<Preview>(await t.harness.callTool('bga_pickomino_roll', { table_id: TABLE_ID }));
+    expect(first.preview.lastop).toBe(12);
+    await t.harness.callTool('bga_pickomino_roll', { table_id: TABLE_ID, confirmToken: first.confirmToken });
+    expect(new URLSearchParams(moves(t.transport)[0]!.path.split('?')[1]).get('lastop')).toBe('12');
+  });
+
+  it('without lastop and with no op log, asks for it', async () => {
+    const t = await setup(routes());
+    const res = await t.harness.callTool('bga_pickomino_roll', { table_id: TABLE_ID });
+    expect(res.isError).toBe(true);
+    expect(JSON.stringify(res)).toMatch(/lastop/);
+  });
+
   it('refuses another game\'s table, and a table where it is someone else\'s turn', async () => {
     const t1 = await setup(routes(undefined, tableRecord()));
     const wrong = await t1.harness.callTool('bga_pickomino_roll', args);
