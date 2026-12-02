@@ -110,6 +110,12 @@ export function gameRefOf(rec: Rec, tableId: number | string): GameRef {
       `Table ${tableId} has no game server yet (status ${status ?? 'unknown'}); a table still in setup has no game state.`,
     );
   }
+  if (status === 'archive') {
+    throw new BgaApiError(
+      `Table ${tableId} has finished (status archive): BGA serves no live game state or history for it. ` +
+        'Use bga_get_table for the result and end reason.',
+    );
+  }
   if (!SAFE_SEGMENT.test(gameserver)) throw new BgaApiError(`Table ${tableId} names an unexpected gameserver ${JSON.stringify(gameserver)}.`);
   if (!SAFE_SEGMENT.test(game)) throw new BgaApiError(`Table ${tableId} names an unexpected game ${JSON.stringify(game)}.`);
   return { tableId: String(tableId), gameserver, game };

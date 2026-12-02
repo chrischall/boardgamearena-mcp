@@ -150,11 +150,28 @@ describe('BgaClient.bgaGet', () => {
     expect(await client.bgaGet('/b.html')).toBe(2);
   });
 
-  it('a second auth-looking failure with a fresh token is a session error', async () => {
-    const { client, transport } = makeClient({ '/a.html': { status: 401, body: '' } });
+  it('a second auth-looking failure while the browser is still signed in is an API error, not a sign-in error', async () => {
+    // Live 2026-12-01: notificationHistory for a just-finished table answers an
+    // HTML page even with a fresh token — the browser is signed in, the endpoint
+    // just has nothing to serve.
+    const { client, transport } = makeClient({ '/a.html': { status: 200, body: '<!DOCTYPE html><html>x</html>' } });
+    const err = await client.bgaGet('/a.html').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BgaApiError);
+    expect(err).not.toBeInstanceOf(BgaSessionError);
+    expect((err as Error).message).toMatch(/signed in/i);
+    expect((err as Error).message).not.toMatch(/^Not signed in/);
+    expect(transport.apiCalls).toHaveLength(2);
+  });
+
+  it('an auth-looking failure where the re-read finds the browser signed out is a session error', async () => {
+    let page = 0;
+    const { client, transport } = makeClient({
+      '/gameinprogress': () => (++page === 1 ? { status: 200, body: SIGNED_IN_PAGE } : { status: 200, body: SIGNED_OUT_PAGE }),
+      '/a.html': { status: 401, body: '' },
+    });
     const err = await client.bgaGet('/a.html').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(BgaSessionError);
-    expect(transport.apiCalls).toHaveLength(2);
+    expect(transport.apiCalls).toHaveLength(1);
   });
 
   it('a 5xx is an API error with its status, not retried', async () => {

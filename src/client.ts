@@ -191,7 +191,13 @@ export class BgaClient {
         if (!(e instanceof AuthLooking)) throw e;
         this.session = undefined;
         if (attempt === 1) continue;
-        throw new BgaSessionError(`GET ${bare} still ${e.message} with a fresh request token`);
+        // The token was just re-read from a signed-in page, so this is not a
+        // sign-in problem: the endpoint itself has nothing to serve (e.g. the
+        // history of a just-finished table answers an HTML page).
+        throw new BgaApiError(
+          `GET ${bare} ${e.message} even with a fresh request token while the browser is signed in — ` +
+            'the endpoint is unavailable for this request (a finished table, a wrong game server, or BGA maintenance).',
+        );
       }
     }
   }

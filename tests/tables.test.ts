@@ -249,6 +249,17 @@ describe('bga_get_game_state', () => {
     expect(transport.apiCalls).toHaveLength(1);
   });
 
+  it('a finished (archived) table is a clear error, not a game-server call', async () => {
+    const { result, text, transport } = await call(
+      { [TABLE_PATH]: ok(tableRecord({ status: 'archive' })) },
+      'bga_get_game_state',
+      { table_id: TABLE_ID },
+    );
+    expect(result.isError).toBe(true);
+    expect(text).toMatch(/finished/);
+    expect(transport.apiCalls).toHaveLength(1);
+  });
+
   it('a table with no gameserver yet (still in setup) is a clear error', async () => {
     const { result, text } = await call(
       { [TABLE_PATH]: ok(tableRecord({ gameserver: undefined, status: 'setup' })) },
@@ -262,6 +273,20 @@ describe('bga_get_game_state', () => {
 
 describe('bga_get_history', () => {
   const routes = { [TABLE_PATH]: ok(tableRecord()), [HISTORY]: cantstopHistory };
+
+  it('a finished (archived) table is a clear error before any game-server call', async () => {
+    // Live 2026-12-01: a just-finished table's notificationHistory answers an HTML
+    // page, and its archived log does not exist yet.
+    const { result, text, transport } = await call(
+      { [TABLE_PATH]: ok(tableRecord({ status: 'archive' })), [HISTORY]: cantstopHistory },
+      'bga_get_history',
+      { table_id: TABLE_ID },
+    );
+    expect(result.isError).toBe(true);
+    expect(text).toMatch(/finished/);
+    expect(text).not.toMatch(/Not signed in/);
+    expect(transport.apiCalls).toHaveLength(1);
+  });
 
   it('reads notificationHistory with the framework query', async () => {
     const { transport } = await call(routes, 'bga_get_history', { table_id: TABLE_ID });
