@@ -15,6 +15,7 @@ import { z } from 'zod';
 import * as SDK from '../plugin-sdk.js';
 import type { GamePlugin } from '../plugin-sdk.js';
 import { BUILTIN_PLUGINS } from './builtins.generated.js';
+import { coreToolNames } from '../core-tools.js';
 
 export const PLUGINS_DIR_ENV = 'BGA_PLUGINS_DIR';
 
@@ -118,9 +119,16 @@ export async function loadPluginDir(dir: string, warn: Warn = stderrWarn): Promi
 
 /**
  * The built-ins with the dropped-in plugins on top: a dropped-in plugin for a built-in's game
- * replaces it (typed tools included). A plugin whose tool name an earlier plugin already uses is skipped.
+ * replaces it (typed tools included). A plugin with a tool named like a core tool (`reserved`, by
+ * default every tool the core registrars serve), or whose tool name an earlier plugin already uses,
+ * is skipped with a warning: registering it would make the server's registerTool throw at boot.
  */
-export function resolvePlugins(builtins: readonly GamePlugin[], dropped: readonly GamePlugin[], warn: Warn = stderrWarn): GamePlugin[] {
+export function resolvePlugins(
+  builtins: readonly GamePlugin[],
+  dropped: readonly GamePlugin[],
+  warn: Warn = stderrWarn,
+  reserved: ReadonlySet<string> = coreToolNames(),
+): GamePlugin[] {
   const byGame = new Map<string, GamePlugin>(builtins.map((p) => [p.game, p]));
   const builtin = new Set(byGame.keys());
   for (const p of dropped) {
@@ -131,6 +139,11 @@ export function resolvePlugins(builtins: readonly GamePlugin[], dropped: readonl
   const taken = new Map<string, string>();
   const out: GamePlugin[] = [];
   for (const p of byGame.values()) {
+    const core = (p.tools ?? []).map((t) => t.name).find((n) => reserved.has(n));
+    if (core) {
+      warn(`plugin ${p.game} skipped: its tool ${core} is a core tool of this server; give it another name`);
+      continue;
+    }
     const clash = (p.tools ?? []).map((t) => t.name).find((n) => taken.has(n));
     if (clash) {
       warn(`plugin ${p.game} skipped: its tool ${clash} is already registered by ${taken.get(clash)}`);

@@ -140,7 +140,9 @@ generic reads and a generic action tool.
   it by hand. At boot index.ts activates the built-ins plus every `.js`/`.mjs` in
   `BGA_PLUGINS_DIR` (default `~/.boardgamearena-mcp/plugins`,
   src/plugin-host/loader.ts); a dropped-in plugin for a built-in game overrides
-  it, and an invalid one is skipped with a stderr warning. A new game = a plugin
+  it, and an invalid one, or one with a tool named like a core tool (`coreToolNames`,
+  src/core-tools.ts), is skipped with a stderr warning. Plugin tools register after the
+  core tools (`CORE_REGISTRARS`), so a clash that slips through skips the plugin tool. A new game = a plugin
   file (+ an advisor for autoplay); typed tools are optional sugar.
 - **Heat advisor** (src/games/heat.ts) plays by the corner rule from the rules
   text: crossing a corner line over its limit costs Heat = the difference; an

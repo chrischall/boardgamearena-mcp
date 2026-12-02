@@ -24,8 +24,9 @@ including its typed tools, is not loaded. A later dropped-in file for the same g
 replaces an earlier one. The server logs each override to stderr.
 
 A file that fails to import, throws, or does not match the interface is skipped with a
-warning on stderr; the server still starts. So is a plugin whose tool name another
-plugin already registers. Plugins run inside the server with its full permissions:
+warning on stderr; the server still starts. So is a plugin with a tool named like one
+of the server's own tools (`bga_whoami`, `bga_perform_action`, …), or whose tool name
+another plugin already registers. Plugins run inside the server with its full permissions:
 only drop in code you trust.
 
 ## The interface (`apiVersion: 1`)
@@ -50,7 +51,7 @@ bundle), so use the function form and take everything from `sdk`.
 
 Each entry is `{ name, title, kind, description, input, handler, aliases?, untrusted? }`:
 
-- `name`: `bga_` then lowercase letters, digits, `_`.
+- `name`: `bga_` then lowercase letters, digits, `_`; not the name of one of the server's own tools.
 - `kind`: `move` (a confirm-gated write), `advice` (reads a table) or `calc` (pure maths
   on what the caller passes; makes no request). Annotations follow the kind.
 - `input`: a zod shape built with `sdk.z` (for example `{ table_id: sdk.tableIdArg }`).

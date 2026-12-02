@@ -1,7 +1,10 @@
 // Pickomino (Heckmeck) advisor — pure maths, no BGA state.
 //
-// Rules modelled (the published board game; BGA's gamedatas for Pickomino is
-// not captured yet, so nothing here reads it):
+// BGA's Pickomino gamedatas hold no board, only an op log (live capture:
+// docs/recon/pickomino-ops.json); src/games/pickomino-state.ts rebuilds the
+// position from it. This file only does the maths.
+//
+// Rules modelled (the published board game):
 // - 8 dice, faces 1-5 and the worm (face 6), which scores 5.
 // - Each roll you must keep ALL dice of ONE face you have not kept before; a
 //   roll with no new face is a bust. Kept dice are set aside; the rest may be

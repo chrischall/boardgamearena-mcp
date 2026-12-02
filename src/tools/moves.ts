@@ -1,6 +1,6 @@
 // Shared plumbing for every confirm-gated BGA move tool (the gate itself is ./gate.ts).
 //
-// Moves follow BGA's framework client (docs/PLAN.md): GET
+// Moves follow BGA's framework client (docs/BGA-API.md "Moves"): GET
 // /<gameserver>/<game>/<game>/<action>.html?<args>&lock=<uuid v4>&table=<id>
 // &noerrortracking=true with the request-token header (+ testuser=<seat> for a
 // hot-seat seat). The format was verified live on 2026-12-01 by a whole Can't

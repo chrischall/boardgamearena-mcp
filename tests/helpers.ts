@@ -1,17 +1,8 @@
 import { createTestHarness } from '@chrischall/mcp-utils/test';
 import { BgaClient } from '../src/client.js';
 import type { BgaTransport, BridgeProbeResult, BridgeStatus, FetchInit, FetchResult } from '../src/transport.js';
-import { registerHealthcheckTools } from '../src/tools/healthcheck.js';
-import { registerTableTools } from '../src/tools/tables.js';
 import { registerPluginTools } from '../src/plugin-host/tools.js';
-import { registerGameActionsTool } from '../src/tools/game-actions.js';
-import { registerGameRulesTool } from '../src/tools/game-rules.js';
-import { registerPlayTool } from '../src/tools/play.js';
-import { registerGameDataTool } from '../src/tools/game-data.js';
-import { registerPerformActionTool } from '../src/tools/perform-action.js';
-import { registerAutoplayTools } from '../src/tools/autoplay.js';
-import { registerTableSetupTools } from '../src/tools/table-setup.js';
-import { registerAccountTool } from '../src/tools/account.js';
+import { CORE_REGISTRARS } from '../src/core-tools.js';
 
 /** Synthetic values only — never a real token or account id. */
 export const TOKEN = 'SynthTok0123456';
@@ -87,18 +78,10 @@ export function makeClient(routes: Record<string, unknown> = {}, code: Record<st
 }
 
 export const ALL_REGISTRARS = [
-  registerHealthcheckTools,
-  registerTableTools,
-  // Every active game plugin's typed tools (the built-ins unless a test activated others).
+  ...CORE_REGISTRARS,
+  // Every active game plugin's typed tools (the built-ins unless a test activated others), last:
+  // a plugin tool that clashes with a core one is skipped, never the core one (as in src/index.ts).
   registerPluginTools,
-  registerGameActionsTool,
-  registerGameRulesTool,
-  registerPlayTool,
-  registerGameDataTool,
-  registerPerformActionTool,
-  registerAutoplayTools,
-  registerTableSetupTools,
-  registerAccountTool,
 ];
 
 export async function harnessFor(routes: Record<string, unknown> = {}, code: Record<string, string> = {}) {
