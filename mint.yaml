@@ -9,13 +9,28 @@ examples:
   - prompt: Is it my turn in any of my Board Game Arena games?
     note: Checks the bridge and your sign-in with bga_healthcheck first.
 #
-# Hosting note (a comment, not user-facing summary text): this is a
-# BROWSER-BRIDGE MCP — it reaches Board Game Arena through the user's signed-in
-# tab via the fetchproxy bridge. A bridged registration also needs runtime
+# Hosting note (a comment, not user-facing summary text): with BGA_USERNAME and
+# BGA_PASSWORD set (the default), the server signs in to Board Game Arena itself
+# and needs no browser or bridge. Without them it is a BROWSER-BRIDGE MCP that
+# reaches BGA through the user's signed-in tab via the fetchproxy bridge; a
+# bridged registration also needs runtime
 # `fly-shared`, `bridge: true` and `bridgePortEnv: BGA_WS_PORT`, which are
 # registration fields this manifest has no schema for (set them over the
 # control API). `state.dataDir` below is required for `bridge`.
 env:
+  - name: BGA_USERNAME
+    required: false
+    help: >-
+      Your Board Game Arena username (or email). With BGA_PASSWORD set too,
+      the server signs in to BGA itself (the default). Leave both empty to use
+      your signed-in browser through ContextMint Bridge instead.
+  - name: BGA_PASSWORD
+    secret: true
+    required: false
+    help: >-
+      Your Board Game Arena password (the account needs one: Google, Apple or
+      Facebook sign-ins must set a password in BGA first). A wrong password is
+      not retried, to avoid BGA's lockout after 3 attempts.
   - name: BGA_WS_PORT
     required: false
     help: >-
@@ -29,15 +44,22 @@ env:
 state:
   dataDir: true
   reason: >-
-    The fetchproxy identity lives at $HOME/.fetchproxy/identity/boardgamearena-mcp.json
+    Bridge mode only (no BGA_USERNAME / BGA_PASSWORD). The fetchproxy identity lives at $HOME/.fetchproxy/identity/boardgamearena-mcp.json
     (with its extension pin beside it) and the pair code derives from it.
     Without a persistent $HOME every cold start mints a fresh identity and
     re-prompts pairing in the browser; the API refuses bridge without it.
 egress:
-  # Empty on purpose: this is a pure browser-bridge MCP. Every Board Game Arena
-  # request (https://boardgamearena.com/…) is made by the user's signed-in tab
-  # via the ContextMint Bridge extension, never by this process
-  # (src/transport-fetchproxy.ts is the only transport; there is no direct
-  # mode). The only socket the process opens is the loopback concentrator the
-  # extension connects to.
-  allow: []
+  allow:
+    # Only hosts the SERVER process dials. Matching is exact, so every redirect
+    # hop is listed.
+    # Direct sign-in (BGA_USERNAME / BGA_PASSWORD set, the default): requests
+    # start at the apex, which 302s to the language host; the transport then
+    # pins that host (src/transport-direct.ts). Through the bridge instead, the
+    # browser tab dials BGA and these two are unused.
+    - boardgamearena.com
+    - en.boardgamearena.com
+    # Both modes: a game's public client code (bga_game_actions,
+    # bga_search_game_code) and BGA's wiki (bga_game_rules) are fetched
+    # directly, never through the bridge (src/client.ts codeGet / wikiPage).
+    - x.boardgamearena.net
+    - en.doc.boardgamearena.com

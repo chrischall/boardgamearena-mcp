@@ -1,8 +1,9 @@
 # CLAUDE.md — boardgamearena-mcp
 
-Board Game Arena MCP. It follows the fetchproxy archetype with a full bridge: every request
-rides the user's signed-in `boardgamearena.com` tab, because BGA has no player API
-and its session (cookies plus request token) lives in the browser. Its scope is
+Board Game Arena MCP with two transports. **Direct sign-in is the default**: with
+`BGA_USERNAME` + `BGA_PASSWORD` set, the process signs in itself
+(`src/transport-direct.ts`). Without them it falls back to the fetchproxy bridge,
+where every request rides the user's signed-in `boardgamearena.com` tab. Its scope is
 **advice plus confirm-gated moves** for Can't Stop, Pickomino, Downforce and 6 nimmt!
 (`sechsnimmt`), plus
 generic reads and a generic action tool.
@@ -17,6 +18,17 @@ generic reads and a generic action tool.
   tool that leaves it out (plus the confirm-flow sentence on a move). Every move preview carries
   `ranked` and `ranked_note` (`rankedNote` in src/tools/moves.ts). `unranked: "0"`
   means ranked, and a missing flag is treated as ranked.
+- **Direct sign-in (owner decision 2026-12-02: default, bridge as fallback).**
+  `GET /account` (any page carries a token, even anonymous, with a NEGATIVE
+  `user_id`), then `POST /account/auth/loginUserWithPassword.html` form
+  `{username, password, remember_me, request_token}` plus `X-Request-Token`. The apex
+  302s to `en.boardgamearena.com`, which the transport pins. A wrong password
+  (`data.failed`) is FINAL for the process and a lockout (`data.wait_until`) is held
+  until it ends: BGA locks after 3 wrong attempts, so never add a retry. Cookies stay
+  in memory. In direct mode, a session page without a positive user id makes the
+  client call `transport.reauthenticate()` once. The password is never logged, put in
+  an error, or returned. Not yet seen signing in live with a real password (the owner
+  runs that check); the wire shape comes from BGA's sign-in bundle (docs/BGA-API.md).
 - **Request token.** Every XHR sends `X-Request-Token` (scraped from
   `requestToken: '…'` on `/gameinprogress`) plus `X-Requested-With`. The user id
   comes from the same page. `src/client.ts` reads the page once (single-flight).

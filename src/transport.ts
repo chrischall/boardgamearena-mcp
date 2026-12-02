@@ -1,10 +1,9 @@
-// Transport-agnostic interface for the bridge that relays Board Game Arena
-// requests through the user's real, signed-in browser session.
+// How BgaClient reaches Board Game Arena. Two implementations:
 //
-// The BGA session (cookies + the per-page request token) lives in the browser,
-// so every request rides the user's signed-in boardgamearena.com tab. The
-// default implementation in src/transport-fetchproxy.ts wraps
-// @fetchproxy/server and the ContextMint Bridge browser extension.
+// - src/transport-direct.ts (the default when BGA_USERNAME / BGA_PASSWORD are
+//   set): this process signs in with the password and keeps the session cookies.
+// - src/transport-fetchproxy.ts (the fallback): every request rides the user's
+//   signed-in boardgamearena.com tab through the ContextMint Bridge extension.
 //
 // BgaClient (src/client.ts) accepts any BgaTransport. Error mapping (sign-in
 // detection, the request-token handshake, the JSON envelope) lives on the
@@ -31,14 +30,30 @@ export type BridgeStatus = import('@chrischall/mcp-utils/fetchproxy').BridgeHeal
 export type BridgeProbeResult = import('@chrischall/mcp-utils/fetchproxy').BridgeProbeResult;
 
 export interface BgaTransport {
-  /** Load the bridge identity. Idempotent; does not bind or dial. */
+  /** Which kind of transport this is: the healthcheck and error hints differ. */
+  readonly kind?: 'direct' | 'bridge';
+  /** Prepare the transport (the bridge loads its identity). Idempotent; does not bind or dial. */
   start(): Promise<void>;
   /** Tear the transport down. Idempotent. */
   close(): Promise<void>;
-  /** Round-trip one request through the bridge. Resolves for any status. */
+  /** Round-trip one request. Resolves for any status. */
   fetch(init: FetchInit): Promise<FetchResult>;
+  /**
+   * Sign in again after the session was lost. Only a transport that holds the
+   * credentials has it; through the bridge the user signs in in their browser.
+   */
+  reauthenticate?(): Promise<void>;
+}
+
+/** The browser bridge: a transport that also reports bridge health. */
+export interface BridgeTransport extends BgaTransport {
   /** Run one healthcheck probe through `fetchFn` and project bridge health. */
   runProbe(fetchFn: (path: string) => Promise<unknown>, probePath: string): Promise<BridgeProbeResult>;
   /** Diagnostic snapshot of the bridge. */
   status(): BridgeStatus;
+}
+
+export function isBridgeTransport(t: BgaTransport): t is BridgeTransport {
+  const b = t as Partial<BridgeTransport>;
+  return t.kind !== 'direct' && typeof b.runProbe === 'function' && typeof b.status === 'function';
 }

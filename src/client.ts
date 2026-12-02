@@ -18,18 +18,21 @@
 import { codeUrl } from './game-code.js';
 import { randomUUID } from 'node:crypto';
 import { McpToolError, WriteOutcomeUnknownError, isTimeoutError, truncateErrorMessage } from '@chrischall/mcp-utils';
-import type { BgaTransport, BridgeProbeResult, BridgeStatus, FetchResult } from './transport.js';
+import { isBridgeTransport, type BgaTransport, type BridgeTransport, type FetchResult } from './transport.js';
 
 export const ORIGIN = 'https://boardgamearena.com';
 
 /** Any signed-in HTML page carries the token; this one is small and always present. */
 export const SESSION_PAGE = '/gameinprogress';
 
-/** The paired browser is not signed in to BGA (or the session expired). */
+/** Not signed in to BGA: the paired browser is signed out, or a direct sign-in left no session. */
 export class BgaSessionError extends McpToolError {
-  constructor(detail: string) {
+  constructor(detail: string, mode: 'direct' | 'bridge' = 'bridge') {
     const hint =
-      `Open ${ORIGIN} in the browser paired with ContextMint Bridge, sign in, then retry.`;
+      mode === 'direct'
+        ? 'The server signed in with BGA_USERNAME / BGA_PASSWORD but Board Game Arena shows no signed-in user. ' +
+          'Check that the account can sign in with a password at https://boardgamearena.com, then restart the server.'
+        : `Open ${ORIGIN} in the browser paired with ContextMint Bridge, sign in, then retry.`;
     super(`Not signed in to Board Game Arena (${detail}). ${hint}`, { kind: 'session_expired', hint, status: 401 });
     this.name = 'BgaSessionError';
   }
@@ -194,12 +197,14 @@ export class BgaClient {
     await this.transport.close();
   }
 
-  bridgeStatus(): BridgeStatus {
-    return this.transport.status();
+  /** How this server reaches BGA: signing in itself (`direct`) or through the browser bridge. */
+  get mode(): 'direct' | 'bridge' {
+    return this.transport.kind === 'direct' ? 'direct' : 'bridge';
   }
 
-  runProbe(fetchFn: (path: string) => Promise<unknown>, probePath: string): Promise<BridgeProbeResult> {
-    return this.transport.runProbe(fetchFn, probePath);
+  /** The browser bridge, when requests ride it (undefined in direct mode). */
+  bridge(): BridgeTransport | undefined {
+    return isBridgeTransport(this.transport) ? this.transport : undefined;
   }
 
   /** The signed-in user's BGA id. */
@@ -270,7 +275,7 @@ export class BgaClient {
         // sign-in problem: the endpoint itself has nothing to serve (e.g. the
         // history of a just-finished table answers an HTML page).
         throw new BgaApiError(
-          `GET ${bare} ${e.message} even with a fresh request token while the browser is signed in — ` +
+          `GET ${bare} ${e.message} even with a fresh request token while signed in — ` +
             'the endpoint is unavailable for this request (a finished table, a wrong game server, or BGA maintenance).',
         );
       }
@@ -308,16 +313,26 @@ export class BgaClient {
     if (this.session) return this.session;
     if (!this.sessionInFlight) {
       this.sessionInFlight = (async () => {
-        const res = await this.transport.fetch({ path: SESSION_PAGE, method: 'GET' });
-        if (res.status >= 400) {
-          throw new BgaApiError(
-            `Board Game Arena answered HTTP ${res.status} while reading the session token.`,
-            res.status,
-          );
+        const read = async () => {
+          const res = await this.transport.fetch({ path: SESSION_PAGE, method: 'GET' });
+          if (res.status >= 400) {
+            throw new BgaApiError(
+              `Board Game Arena answered HTTP ${res.status} while reading the session token.`,
+              res.status,
+            );
+          }
+          return { token: extractRequestToken(res.body), userId: extractUserId(res.body) };
+        };
+        let page = await read();
+        // BGA embeds a request token for anonymous visitors too, so a transport that signs itself in
+        // treats a page without a signed-in user as a lost session: sign in again once, then re-read.
+        if ((!page.token || !page.userId) && this.transport.reauthenticate) {
+          await this.transport.reauthenticate();
+          page = await read();
+          if (!page.userId) throw new BgaSessionError('no signed-in user after signing in', this.mode);
         }
-        const token = extractRequestToken(res.body);
-        if (!token) throw new BgaSessionError('no request token on the page');
-        const s: Session = { token, userId: extractUserId(res.body) };
+        if (!page.token) throw new BgaSessionError('no request token on the page', this.mode);
+        const s: Session = { token: page.token, userId: page.userId };
         this.session = s;
         return s;
       })().finally(() => {

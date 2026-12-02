@@ -34,12 +34,28 @@
         "${__dirname}/dist/bundle.js"
       ],
       "env": {
+        "BGA_USERNAME": "${user_config.bga_username}",
+        "BGA_PASSWORD": "${user_config.bga_password}",
         "BGA_WS_PORT": "${user_config.ws_port}",
         "BGA_PLUGINS_DIR": "${user_config.plugins_dir}"
       }
     }
   },
   "user_config": {
+    "bga_username": {
+      "type": "string",
+      "title": "BGA username",
+      "description": "Your Board Game Arena username (or email). With the password set too, the server signs in to BGA itself. Leave both empty to use your signed-in browser through ContextMint Bridge instead.",
+      "required": false,
+      "sensitive": false
+    },
+    "bga_password": {
+      "type": "string",
+      "title": "BGA password",
+      "description": "Your Board Game Arena password (Google, Apple or Facebook sign-ins must set a password in BGA first). A wrong password is not retried, to avoid BGA's 3-attempt lockout.",
+      "required": false,
+      "sensitive": true
+    },
     "ws_port": {
       "type": "string",
       "title": "fetchproxy port",
@@ -56,7 +72,7 @@
   "tools": [
     {
       "name": "bga_healthcheck",
-      "description": "Verify the fetchproxy bridge, the extension and your Board Game Arena sign-in end-to-end"
+      "description": "Verify your Board Game Arena sign-in end-to-end (and, in bridge mode, the fetchproxy bridge and the extension)"
     },
     {
       "name": "bga_list_tables",

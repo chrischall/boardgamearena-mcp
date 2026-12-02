@@ -6,7 +6,7 @@
     "email": "chris.c.hall@gmail.com"
   },
   "metadata": {
-    "description": "MCP server for Board Game Arena — your tables, game state, move advice for Can't Stop and Pickomino, and confirm-gated move submission. Routes through the user's signed-in boardgamearena.com tab via the ContextMint Bridge browser extension, reusing their existing session. Outside assistance in ranked games breaks BGA rules; use it at friendly / unranked tables.",
+    "description": "MCP server for Board Game Arena — your tables, game state, move advice for Can't Stop and Pickomino, and confirm-gated move submission. Signs in with the user's BGA username and password, or, without them, routes through their signed-in boardgamearena.com tab via the ContextMint Bridge browser extension. Outside assistance in ranked games breaks BGA rules; use it at friendly / unranked tables.",
     "version": "0.0.0"
   },
   "plugins": [

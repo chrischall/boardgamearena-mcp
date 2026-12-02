@@ -17,47 +17,62 @@ table as ranked.
 
 ## How it works
 
-Board Game Arena has no public API for players. Your session (cookies plus a per-session
-request token) lives in your browser, so this server makes no requests of its own.
-Every request runs in **your already-signed-in boardgamearena.com tab**, relayed by the
-[ContextMint Bridge](https://github.com/nullnet-app/contextmint-bridge) extension over
-the fetchproxy bridge (`127.0.0.1:37149`).
+Board Game Arena has no public API for players, so the server uses the same requests
+the BGA website does, with your session (cookies plus a per-session request token). It
+gets that session in one of two ways:
+
+- **Direct sign-in (the default).** Set `BGA_USERNAME` and `BGA_PASSWORD` and the server
+  signs in to boardgamearena.com itself, on the first call, using BGA's own password
+  sign-in. No browser is needed, so it also works hosted, with your computer off.
+- **Browser bridge (the fallback when those are not set).** Every request runs in
+  **your already-signed-in boardgamearena.com tab**, relayed by the
+  [ContextMint Bridge](https://github.com/nullnet-app/contextmint-bridge) extension over
+  the fetchproxy bridge (`127.0.0.1:37149`). Your password never leaves the browser.
+
+The direct sign-in needs a BGA password. If you sign in to BGA with Google, Apple or
+Facebook, set a password in your BGA account first, or use the bridge. A wrong password
+is never retried: BGA locks sign-in after 3 wrong attempts, so the server stops and
+says which variables to fix. Fix them and restart.
 
 ## Setup
 
-1. Install the ContextMint Bridge extension and sign in to
-   <https://boardgamearena.com> in that browser.
-2. Add the server to your MCP client:
+1. Add the server to your MCP client, with your BGA sign-in:
 
    ```json
    {
      "mcpServers": {
        "boardgamearena": {
          "command": "npx",
-         "args": ["-y", "boardgamearena-mcp"]
+         "args": ["-y", "boardgamearena-mcp"],
+         "env": { "BGA_USERNAME": "your-username", "BGA_PASSWORD": "your-password" }
        }
      }
    }
    ```
 
-3. Call `bga_healthcheck`. On the first run it returns a pair code. Approve it in the
-   ContextMint Bridge popup. You only do this once; the pairing persists. After that,
-   the healthcheck tells you which hop is broken, if any: the bridge, the extension
-   pairing, or your BGA sign-in.
+2. Call `bga_healthcheck`. It signs in and reports whether that worked.
+
+**To use the browser bridge instead**, leave out the `env` block, install the ContextMint
+Bridge extension and sign in to <https://boardgamearena.com> in that browser. On the first
+`bga_healthcheck` you get a pair code; approve it in the ContextMint Bridge popup. You only
+do this once; the pairing persists. After that, the healthcheck tells you which hop is
+broken, if any: the bridge, the extension pairing, or your BGA sign-in.
 
 | Variable | Required | |
 |---|---|---|
-| `BGA_WS_PORT` | no | Override the fetchproxy WebSocket port (default 37149). |
+| `BGA_USERNAME` | no | Your BGA username (or email). With `BGA_PASSWORD`, the server signs in directly. |
+| `BGA_PASSWORD` | no | Your BGA password. Leave both unset to use the browser bridge. |
+| `BGA_WS_PORT` | no | Bridge mode: override the fetchproxy WebSocket port (default 37149). |
 | `BGA_PLUGINS_DIR` | no | Directory of extra game plugins (`.js` / `.mjs`) to load at startup (default `~/.boardgamearena-mcp/plugins`). See [Game plugins](#game-plugins). |
 
-Nothing else needs configuring. A signed-out browser shows up on the first call, with a
-message saying to sign in.
+Nothing else needs configuring. A rejected password or a signed-out browser shows up on
+the first call, with a message saying what to fix.
 
 ## Tools
 
 | Tool | What it does |
 |---|---|
-| `bga_healthcheck` | Checks the bridge, the extension pairing and your BGA sign-in, end to end |
+| `bga_healthcheck` | Checks your BGA sign-in end to end (and, in bridge mode, the bridge and the extension pairing) |
 | `bga_list_tables` | Your tables in play: game, ranked or not, players, progression and whose turn (`view: "brief"` gives one line per table, your turn first) |
 | `bga_get_table` | One table record: status, ranked flag, game server, players, game page URL, and why it ended once archived |
 | `bga_get_game_state` | The live state: state name, possible actions and their args, whose turn, scores, plus the game's own fields as BGA sends them |

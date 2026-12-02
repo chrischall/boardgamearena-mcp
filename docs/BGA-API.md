@@ -10,10 +10,38 @@ by a whole game; the other actions come from BGA's client code only
 
 ## Transport
 
-Every request goes through the fetchproxy bridge (ContextMint Bridge) and runs as a
-same-origin fetch in the user's signed-in tab. The pairing domain is
-`boardgamearena.com` only, and no cookie scopes are needed. The port comes from
-`BGA_WS_PORT` (default 37149).
+Two transports, chosen at startup (`src/transport-select.ts`):
+
+- **Direct (default, `BGA_USERNAME` + `BGA_PASSWORD` set)**, `src/transport-direct.ts`.
+  The process signs in itself, before its first request, the way BGA's own sign-in page
+  does (read from its Svelte bundle, `sveltec/dist/main.js`, release 261130):
+  1. `GET /account`. The apex 302s to a language host (`en.boardgamearena.com`), which
+     the transport then uses for every request. Every page embeds a request token, even
+     for an anonymous visitor (whose `user_id` is negative), and sets `PHPSESSID`.
+     A page with a positive `user_id` means the cookies are already signed in, and no
+     password is sent.
+  2. `POST /account/auth/loginUserWithPassword.html`, form-encoded `username`,
+     `password`, `remember_me` (`"true"`) and `request_token`, with
+     `X-Request-Token: <token>`. The answer is `{status: 1, data: {success: true,
+     user_id, username, …}}`, with the session cookies. On failure, `status` is still 1:
+     `data.failed` is a wrong password (BGA allows 3), `data.wait_until` (unix seconds)
+     is a lockout, and anything else carries `data.message`. A failure envelope with
+     `code: 806` is a stale request token: re-read the page and post once more.
+  3. There is no captcha and no second factor on this path (the only captcha in the
+     bundle is for creating a Studio account). `/account/auth/getRequestToken.html`
+     (`{bgapp: "bga"}`) also mints a token; the server reads it from the page instead.
+
+  Cookies are kept in memory only. A wrong password or an unrecognised refusal is never
+  retried in the same process; a lockout is held until `wait_until`. When a session page
+  shows no signed-in user, the client signs in again once (`reauthenticate`) and
+  re-reads it. Redirects are followed only within `*.boardgamearena.com` over https.
+- **Bridge (fallback)**, `src/transport-fetchproxy.ts`. Every request goes through the
+  fetchproxy bridge (ContextMint Bridge) and runs as a same-origin fetch in the user's
+  signed-in tab. The pairing domain is `boardgamearena.com` only, and no cookie scopes
+  are needed. The port comes from `BGA_WS_PORT` (default 37149).
+
+In both modes the game's public client code (`x.boardgamearena.net`) and the wiki
+(`en.doc.boardgamearena.com`) are fetched directly by the process.
 
 ## Session: request token and user id
 
@@ -24,7 +52,9 @@ same-origin fetch in the user's signed-in tab. The pairing domain is
 - The same page carries the signed-in user id as `'user_id': '<digits>'`. It is
   also the `current_player_id` global.
 - Every XHR sends `X-Request-Token: <token>` and `X-Requested-With: XMLHttpRequest`.
-- **Signed out**: the page has no token.
+- **Signed out**: through the bridge, the page has no token. Anonymous pages do carry
+  a token, with a negative `user_id`, so in direct mode a page without a positive
+  `user_id` counts as signed out.
 - The token is read once per process (single-flight). The server re-reads it and
   retries exactly once after any of: HTTP 401/403, an HTML page where JSON was
   expected (BGA's sign-in page), or a failure envelope whose `error` mentions the
