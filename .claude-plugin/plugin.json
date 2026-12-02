@@ -1,7 +1,7 @@
 {
   "name": "boardgamearena-mcp",
   "displayName": "Board Game Arena",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Board Game Arena for Claude — your tables, game state, move advice and confirm-gated moves through your signed-in session",
   "author": {
     "name": "Chris Hall",
