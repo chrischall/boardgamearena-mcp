@@ -101,6 +101,14 @@ generic reads and a generic action tool.
   `bga_play_recommended` runs the advisor. The typed `bga_<game>_play_recommended`
   tools are wrappers over `playRecommended` (src/tools/play.ts). A new game =
   a module (+ an advisor for autoplay); typed tools are optional sugar.
+- **Heat advisor** (src/games/heat.ts) plays by the corner rule from the rules
+  text: crossing a corner line over its limit costs Heat = the difference; an
+  engine that cannot pay spins out (back, gear 1, +1/+2 Stress). It reads
+  `args._private.cells` (cells[s] = where speed s lands) and
+  `circuitDatas.corners[pos].sector` (entering another sector = crossing that
+  corner), scores every gear (±2 costs 1 Heat) × hand with Stress flips as
+  uniform 1-4, and looks one turn ahead. A speed-maximising policy never
+  finished a race: it spent the engine and spun out into an all-Stress deck.
 - **Generic play.** `bga_game_actions` reads the game's public client code from
   `x.boardgamearena.net/data/themereleases/current/games/<game>/<version>/`
   (`modules/js/Game.js` for ES-module games, else `<game>.js`); the version comes

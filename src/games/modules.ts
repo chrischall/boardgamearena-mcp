@@ -12,7 +12,8 @@ import { phpAssoc, type QueryValue } from '../client.js';
 import { normalizeBoard } from './cantstop.js';
 import { latestOp, pickominoPosition } from './pickomino-state.js';
 import { sechsnimmtPosition } from './sechsnimmt.js';
-import { recommendCantStop, recommendPickomino, recommendSechsnimmt, type PlayContext, type Recommendation } from './recommend.js';
+import { heatPosition, adviseHeatPlan } from './heat.js';
+import { recommendCantStop, recommendHeat, recommendPickomino, recommendSechsnimmt, type PlayContext, type Recommendation } from './recommend.js';
 
 type Rec = Record<string, unknown>;
 
@@ -168,7 +169,39 @@ const SECHSNIMMT: GameModule = {
   recommend: recommendSechsnimmt,
 };
 
+const HEAT_VERIFIED = 'bga_perform_action';
+const HEAT: GameModule = {
+  game: 'heat',
+  label: 'Heat: Pedal to the Metal',
+  actions: [
+    { name: 'actPlan', args: { cardIds: 'JSON list of the card ids to play; how many = your new gear (±1 free, ±2 costs 1 Heat)' }, verified: true, tool: HEAT_VERIFIED, states: ['planification'] },
+    { name: 'actChooseSpeed', args: { speed: 'a key of args.speeds', choice: 'JSON of that speed\'s choices[0]' }, verified: true, tool: HEAT_VERIFIED, states: ['chooseSpeed'] },
+    { name: 'actReact', args: { symbol: 'a key of args.symbols', entries: 'JSON list of that symbol\'s entry keys', n: 'how many (the symbol\'s max)' }, verified: true, tool: HEAT_VERIFIED, states: ['react'] },
+    { name: 'actPassReact', args: {}, verified: true, tool: HEAT_VERIFIED, states: ['react'] },
+    { name: 'actCryCauseNotEnoughHeatToPay', args: {}, verified: false, tool: HEAT_VERIFIED, states: ['react'] },
+    { name: 'actSlipstream', args: { speed: 'a key of args.speeds, or 0 to decline' }, verified: true, tool: HEAT_VERIFIED, states: ['slipstream'] },
+    { name: 'actCheckCorner', args: {}, verified: true, tool: HEAT_VERIFIED, states: ['checkCorner'] },
+    { name: 'actDiscard', args: { cardIds: 'JSON list of card ids to discard ([] keeps the hand)' }, verified: true, tool: HEAT_VERIFIED, states: ['discard'] },
+    { name: 'actConfirmResults', args: {}, verified: false, tool: HEAT_VERIFIED },
+  ],
+  notes: [
+    'CORNERS DECIDE THE RACE: crossing a corner line at a Speed over its limit costs Heat = the difference; if the engine cannot pay, the car SPINS OUT (back before the corner, gear 1, +1 Stress, +2 in gear 3-4). Plan the speed against the next corner, not the most cards.',
+    'circuitDatas.corners is {<position>: {speed: limit, sector: [cells up to the next corner]}}; args._private.cells[s] is the cell speed s lands on, so entering another corner\'s sector = crossing its line.',
+    'Stress cards (speeds [1,2,3,4]) flip a random basic card: their speed is a gamble, worst near a tight corner. Heat in the engine is the constructor\'s engine; it returns only by Cooldown.',
+    'bga_play_recommended plays the corner-aware advisor; game_view.plan ranks every gear and hand.',
+  ],
+  position: (gd, actor) => {
+    if (!actor) return undefined;
+    const p = heatPosition(gd, actor);
+    const priv = (gd.gamestate as Rec | undefined)?.args as Rec | undefined;
+    const planning = priv && (priv._private as Rec | undefined)?.cards;
+    return { gear: p.gear, heat_in_engine: p.heat, ...(planning ? { plan: adviseHeatPlan(p) } : {}) };
+  },
+  recommend: recommendHeat,
+};
+
 export const GAME_MODULES: Record<string, GameModule> = {
+  heat: HEAT,
   cantstop: CANTSTOP,
   pickomino: PICKOMINO,
   downforce: DOWNFORCE,

@@ -43,7 +43,7 @@ describe('bga_play_recommended', () => {
   });
 
   it('a game without an advisor is refused, naming the games that have one and the generic route', async () => {
-    const res = await at('heat', frameworkGamedatas({ stateName: 'planification', possibleactions: ['actPlan'] }));
+    const res = await at('racer', frameworkGamedatas({ stateName: 'planification', possibleactions: ['actPlan'] }));
     expect(res.isError).toBe(true);
     const text = JSON.stringify(res);
     expect(text).toMatch(/cantstop/);
@@ -54,5 +54,33 @@ describe('bga_play_recommended', () => {
     const res = await at('sechsnimmt', gd6, { unranked: '0', options: { '201': '0' } });
     expect(res.isError).toBe(true);
     expect(JSON.stringify(res)).toMatch(/ranked/i);
+  });
+});
+
+describe('bga_play_recommended at Heat', () => {
+  it('plans against the corner ahead: right before a limit-2 corner with no Heat, no more than 2 speed', async () => {
+    const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
+    const gdH = {
+      ...frameworkGamedatas({ stateId: 2, stateName: 'planification', type: 'multipleactiveplayer', possibleactions: ['actPlan'] }),
+      gamestate: {
+        id: 2,
+        active_player: USER_ID,
+        multiactive: [USER_ID],
+        args: { _private: { gear: '2', cards: [1, 2, 3, 4], speeds: { 1: 1, 2: 1, 3: 4, 4: 4 }, cells: range(9, 38) } },
+      },
+      circuitDatas: { corners: { '10': { speed: 2, sector: range(10, 40) }, '40': { speed: 5, sector: range(0, 10) } } },
+      constructors: { '0': { id: 0, pId: Number(USER_ID), carCell: 9, gear: 2, engine: {} } },
+    };
+    h = await harnessFor({
+      [TABLE_PATH]: ok(tableRecord({ game_name: 'heat', game_id: '1' })),
+      '/1/heat/heat/gamedatas.html': ok({ data: gdH }),
+      '/1/heat/heat/actPlan.html': ok(null),
+    });
+    const first = parseToolResult<{ confirmToken: string; preview: Record<string, unknown> }>(
+      await h.harness.callTool('bga_play_recommended', { table_id: TABLE_ID }),
+    );
+    expect(first.preview.game_action).toBe('actPlan');
+    expect(first.preview.caveat).toBeUndefined();
+    expect(JSON.parse(String(first.preview.cardIds)).sort()).toEqual([1, 2]);
   });
 });

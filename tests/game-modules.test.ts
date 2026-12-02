@@ -5,9 +5,9 @@ import { GAME_MODULES, actionSpec, gameModule } from '../src/games/modules.js';
 // (with which were seen to work live), its notes, its position reader and its advisor.
 
 describe('game modules', () => {
-  it('covers the four games with typed tools', () => {
-    expect(Object.keys(GAME_MODULES).sort()).toEqual(['cantstop', 'downforce', 'pickomino', 'sechsnimmt']);
-    expect(gameModule('heat')).toBeUndefined();
+  it('covers the games this MCP has played', () => {
+    expect(Object.keys(GAME_MODULES).sort()).toEqual(['cantstop', 'downforce', 'heat', 'pickomino', 'sechsnimmt']);
+    expect(gameModule('racer')).toBeUndefined();
   });
 
   it('marks verified exactly the actions a whole live game verified (CLAUDE.md)', () => {
@@ -24,6 +24,13 @@ describe('game modules', () => {
         'downforce.passAuction',
         'downforce.placeAuction',
         'downforce.placeSpeedCard',
+        'heat.actChooseSpeed',
+        'heat.actCheckCorner',
+        'heat.actDiscard',
+        'heat.actPassReact',
+        'heat.actPlan',
+        'heat.actReact',
+        'heat.actSlipstream',
         'pickomino.RollDice',
         'pickomino.getadie',
         'pickomino.getatile',
@@ -32,7 +39,8 @@ describe('game modules', () => {
       ].sort(),
     );
     expect(actionSpec('cantstop', 'actFailConfirm')!.verified).toBe(false);
-    expect(actionSpec('heat', 'actPlan')).toBeUndefined();
+    expect(actionSpec('heat', 'actConfirmResults')!.verified).toBe(false);
+    expect(actionSpec('racer', 'actPlan')).toBeUndefined();
   });
 
   it('every action names its arguments and the typed tool that sends it', () => {

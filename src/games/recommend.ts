@@ -10,6 +10,7 @@ import { adviseCantStop, bustProbability, normalizeBoard } from './cantstop.js';
 import { advisePickomino, type StopChoice } from './pickomino.js';
 import { pickominoPosition } from './pickomino-state.js';
 import { adviseSechsnimmt, cheapestRow, sechsnimmtPosition } from './sechsnimmt.js';
+import { adviseHeatPlan, chooseReact, chooseSlipstream, chooseSpeed, heatPosition } from './heat.js';
 
 type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : {});
@@ -147,4 +148,49 @@ export function recommendSechsnimmt(c: PlayContext): Recommendation {
     );
   }
   throw nothingToPlay(c, '6 nimmt!');
+}
+
+export function recommendHeat(c: PlayContext): Recommendation {
+  const state = stateName(c.gd) ?? 'unknown';
+  const args = rec(rec(c.gd.gamestate).args);
+  const pos = heatPosition(c.gd, c.actor);
+  switch (state) {
+    case 'planification': {
+      const a = adviseHeatPlan(pos);
+      return {
+        action: 'actPlan',
+        args: { cardIds: JSON.stringify(a.best.card_ids) },
+        label: `Plan gear ${a.best.gear}: cards ${a.best.card_ids.join(', ')}`,
+        why: a.recommendation,
+        preview: { plan: a.best, alternatives: a.alternatives, heat_left: pos.heat },
+      };
+    }
+    case 'chooseSpeed': {
+      const s = chooseSpeed(args);
+      return { action: 'actChooseSpeed', args: { speed: s.speed, choice: JSON.stringify(s.choice) }, label: `Move ${s.speed}`, why: 'Of the moves offered, the one costing the least Heat, then the furthest.' };
+    }
+    case 'react': {
+      const r = chooseReact(args, pos.heat);
+      if ('cry' in r) return { action: 'actCryCauseNotEnoughHeatToPay', args: {}, label: 'Declare you cannot pay the Heat', why: 'A mandatory Heat payment cannot be made.' };
+      if ('pass' in r) return { action: 'actPassReact', args: {}, label: 'Done reacting', why: 'No symbol left that helps without costing Heat.' };
+      return {
+        action: 'actReact',
+        args: { symbol: r.symbol, entries: JSON.stringify(r.entries), n: r.n },
+        label: `React: ${r.symbol}${r.n > 1 ? ` ${r.n}` : ''}`,
+        why: 'Mandatory symbols, Cooldown and Reduce Stress always; a speed symbol only when it costs no extra Heat.',
+      };
+    }
+    case 'slipstream': {
+      const s = chooseSlipstream(args);
+      return { action: 'actSlipstream', args: { speed: s }, label: s ? `Slipstream ${s}` : 'No slipstream', why: s ? 'It adds no Heat.' : 'Slipstreaming would cost Heat over a corner line (or is not offered).' };
+    }
+    case 'checkCorner':
+      return { action: 'actCheckCorner', args: {}, label: 'Check the corner', why: 'The game resolves the corner line just crossed.' };
+    case 'discard':
+      return { action: 'actDiscard', args: { cardIds: '[]' }, label: 'Keep the hand', why: 'Nothing to discard (Stress and Heat cannot be discarded).' };
+    case 'confirmEndOfRace':
+    case 'confirmResults':
+      return { action: 'actConfirmResults', args: {}, label: 'Confirm the results', why: 'The race is over.' };
+  }
+  throw nothingToPlay(c, 'Heat');
 }
