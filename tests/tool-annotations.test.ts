@@ -65,6 +65,7 @@ describe('tool annotations', () => {
       'bga_sechsnimmt_take_row',
       'bga_start_table',
       'bga_wait_for_turn',
+      'bga_whoami',
     ]);
   });
 

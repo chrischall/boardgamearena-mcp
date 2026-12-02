@@ -86,6 +86,7 @@ with the right one.
 |---|---|
 | `bga_healthcheck` | Checks your BGA sign-in end to end (and, in bridge mode, the bridge and the extension pairing) |
 | `bga_list_tables` | Your tables in play: game, ranked or not, players, progression and whose turn (`view: "brief"` gives one line per table, your turn first) |
+| `bga_whoami` | Your account: user id, name, whether it is premium, beginner, karma and games played (never your email or other personal details) |
 | `bga_get_table` | One table record: status, ranked flag, game server, players, game page URL, and why it ended once archived |
 | `bga_get_game_state` | The live state: state name, possible actions and their args, whose turn, scores, plus the game's own fields as BGA sends them |
 | `bga_game_data` | Any game: its own data (board, circuit, pieces, private hands) as the seat to act — an outline to find where things are, then any dotted path in full (e.g. Heat's `circuitDatas.corners`, each corner's speed limit) |

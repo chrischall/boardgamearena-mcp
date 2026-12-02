@@ -217,6 +217,10 @@
     {
       "name": "bga_leave_table",
       "description": "Leave a table before it starts (confirm-gated)"
+    },
+    {
+      "name": "bga_whoami",
+      "description": "Your BGA account: id, name, premium, karma (no personal details)"
     }
   ]
 }
