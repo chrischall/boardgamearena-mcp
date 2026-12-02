@@ -18,6 +18,7 @@ import { BgaClient } from './client.js';
 import { DEFAULT_PORT, FetchproxyTransport } from './transport-fetchproxy.js';
 import { DirectTransport } from './transport-direct.js';
 import { readCredentials } from './transport-select.js';
+import { loadLocalEnv } from './local-env.js';
 import { registerHealthcheckTools } from './tools/healthcheck.js';
 import { registerTableTools } from './tools/tables.js';
 import { registerGameActionsTool } from './tools/game-actions.js';
@@ -30,6 +31,10 @@ import { loadPlugins } from './plugin-host/loader.js';
 import { activatePlugins } from './plugin-host/registry.js';
 import { registerPluginTools } from './plugin-host/tools.js';
 import { VERSION } from './version.js';
+
+// Running from a clone, a git-ignored .env in the repo root can hold BGA_USERNAME /
+// BGA_PASSWORD (real env vars win). Read it before any BGA_* setting is.
+await loadLocalEnv(import.meta.url);
 
 // Game plugins: the built-ins plus any .js/.mjs in BGA_PLUGINS_DIR (default
 // ~/.boardgamearena-mcp/plugins). A bad plugin is skipped with a stderr warning.

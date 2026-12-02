@@ -15,6 +15,9 @@ export function bundleOptions() {
     platform: 'node',
     format: 'esm',
     alias: { 'zod/v4': zodV4Cjs },
+    // A dev-only dependency: a clone resolves it from node_modules to read its .env
+    // (src/local-env.ts); an installed package has no dotenv, so that is a no-op.
+    external: ['dotenv'],
     banner: {
       js: "import { createRequire as __createRequire } from 'module'; const require = __createRequire(import.meta.url);",
     },

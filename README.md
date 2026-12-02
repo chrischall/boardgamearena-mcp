@@ -52,6 +52,10 @@ says which variables to fix. Fix them and restart.
 
 2. Call `bga_healthcheck`. It signs in and reports whether that worked.
 
+**Running from a clone?** Copy `.env.example` to `.env` in the repo root and fill in the
+two values instead of putting them in the client config. `.env` is git-ignored, and real
+environment variables win over it. An installed package (`npx`, `.mcpb`) does not read it.
+
 **To use the browser bridge instead**, leave out the `env` block, install the ContextMint
 Bridge extension and sign in to <https://boardgamearena.com> in that browser. On the first
 `bga_healthcheck` you get a pair code; approve it in the ContextMint Bridge popup. You only
