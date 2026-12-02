@@ -19,9 +19,33 @@ const EXPECTED: Record<string, boolean> = {
 };
 
 describe('env surface', () => {
-  it('mint.yaml documents exactly the expected vars', () => {
-    const names = [...read('../mint.yaml').matchAll(/^\s+- name: (BGA_[A-Z_]+)$/gm)].map((m) => m[1]);
-    expect(names.sort()).toEqual(Object.keys(EXPECTED).sort());
+  /** The `env:` block of mint.yaml (host-set knobs) and its `auth.fields` (asked of each connector user). */
+  const mintBlock = (key: 'env' | 'auth') => {
+    const y = read('../mint.yaml');
+    const start = y.indexOf(`\n${key}:`);
+    const rest = y.slice(start + 1);
+    const end = rest.search(/\n[a-z]+:/);
+    return end === -1 ? rest : rest.slice(0, end);
+  };
+  const namesIn = (block: string) => [...block.matchAll(/^\s+- name: (BGA_[A-Z_]+)$/gm)].map((m) => m[1]);
+  const LOGIN = ['BGA_USERNAME', 'BGA_PASSWORD'];
+
+  it('mint.yaml asks each hosted connector user for their own login, and the host sets only the other knobs', () => {
+    // An auth field may not name a host-set variable (mcp-host refuses the save), so the login is in
+    // auth.fields and NOT in env; env holds the rest of the documented knobs.
+    expect(namesIn(mintBlock('auth')).sort()).toEqual([...LOGIN].sort());
+    expect(namesIn(mintBlock('env')).sort()).toEqual(Object.keys(EXPECTED).filter((k) => !LOGIN.includes(k)).sort());
+    // A login form needs one child per caller, or every caller shares the last one's session.
+    expect(read('../mint.yaml')).toMatch(/^identity:\n(?:\s+#.*\n)*\s+perUserChild: true$/m);
+  });
+
+  it('mint.yaml: the password field is masked, both are required, and no autofill hint is declared', () => {
+    const auth = mintBlock('auth');
+    expect(auth).toMatch(/- name: BGA_PASSWORD\n\s+label: [^\n]+\n\s+type: password/);
+    expect(auth).toMatch(/- name: BGA_USERNAME\n\s+label: [^\n]+\n\s+type: text/);
+    expect(auth.match(/required: true/g)).toHaveLength(2);
+    // A current-password hint would offer the person's saved ContextMint password into a field sent to BGA.
+    expect(auth).not.toMatch(/autofill:/);
   });
 
   it('server.json declares each with the right isRequired', () => {
@@ -53,10 +77,7 @@ describe('env surface', () => {
     expect([...wired].sort()).toEqual(Object.keys(json.user_config).sort());
   });
 
-  it('the password is declared secret everywhere, the username is not', () => {
-    const y = read('../mint.yaml');
-    expect(y).toMatch(/- name: BGA_PASSWORD\n\s+secret: true/);
-    expect(y).not.toMatch(/- name: BGA_USERNAME\n\s+secret: true/);
+  it('the password is declared secret in server.json and manifest.json, the username is not', () => {
     const server = JSON.parse(read('../server.json')) as {
       packages: Array<{ environmentVariables: Array<{ name: string; isSecret?: boolean }> }>;
     };
