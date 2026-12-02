@@ -141,7 +141,11 @@ it started). Accept was only seen **refused** (no start pending), so its preview
   `asyncplay`; then `finished` / `archive`. A turn-based table whose seats are all
   filled (e.g. by a hot-seat player) starts by itself (`asyncplay`) with no start call;
   a realtime one waits for `startgame`. `bga_wait_for_turn` treats `play` and
-  `asyncplay` as in play.
+  `asyncplay` as in play (`isInPlay`, src/tables.ts); before the start (`init`, `open`,
+  `asyncinit`, `asyncopen`, `setup`, `tournamentopen`) it keeps waiting and times out with
+  `started: false`; any other status (`finished`, `archive` …) is the game over. It reads
+  the table record on the first poll, then gamedatas only, and the record again at the
+  `gameEnd` state, after a failed gamedatas read, and on every poll before the start.
 - **Who a table admits** is on the lobby record: `level_filter` `{log: "${up} and
   above", args: {up: "Strong players"}}` (`log: ""` = anyone), `reputation_filter` as
   an HTML snippet (`☯ &ge; 85%`), `filter_group_name` for a group-only table.

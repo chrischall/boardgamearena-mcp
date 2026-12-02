@@ -156,6 +156,65 @@ describe('bga_list_tables', () => {
     expect(byId['900000003']).toMatchObject({ turn: 'unknown' });
   });
 
+  describe('counts a table as yours wherever you or one of your hot-seat seats still has to act', () => {
+    const HS = '1000009';
+    const hotseatTable = (id: string) =>
+      tableRecord({
+        id,
+        players: {
+          [USER_ID]: { fullname: 'PlayerOne', table_order: '1' },
+          [HS]: { fullname: '_hotseat01', table_order: '2' },
+        },
+      });
+    const multi = (multiactive: string[]) => ({
+      gamestate: { id: 20, active_player: OPPONENT_ID, multiactive },
+      gamestates: { '20': { name: 'bet', type: 'multipleactiveplayer' } },
+    });
+    const listOne = async (rec: Record<string, unknown>, gd: unknown, view?: string) => {
+      const { result } = await call(
+        { [LIST_PATH]: list({ [String(rec.id)]: rec }), [GAMEDATAS]: ok({ data: gd }) },
+        'bga_list_tables',
+        view ? { view } : {},
+      );
+      return result;
+    };
+
+    it('a multi-active state where you are still to act is your turn', async () => {
+      const p = body(await listOne(tableRecord(), multi([USER_ID, OPPONENT_ID]))) as { tables: Array<Record<string, unknown>>; your_turn: number };
+      expect(p.tables[0]).toMatchObject({ turn: 'yours', seat: 'you', state_name: 'bet' });
+      expect(p.your_turn).toBe(1);
+    });
+
+    it('a multi-active state where only a hot-seat seat is still to act is your turn (seat hotseat)', async () => {
+      const p = body(await listOne(hotseatTable(String(TABLE_ID)), multi([HS, OPPONENT_ID]))) as { tables: Array<Record<string, unknown>>; your_turn: number };
+      expect(p.tables[0]).toMatchObject({ turn: 'yours', seat: 'hotseat' });
+      expect(p.your_turn).toBe(1);
+    });
+
+    it('a multi-active state where none of your seats is still to act waits on the others', async () => {
+      const p = body(await listOne(hotseatTable(String(TABLE_ID)), multi([OPPONENT_ID]))) as { tables: Array<Record<string, unknown>>; your_turn: number };
+      expect(p.tables[0]).toMatchObject({ turn: 'waiting' });
+      expect(p.your_turn).toBe(0);
+    });
+
+    it("a hot-seat seat's turn is yours (seat hotseat), first in the brief view", async () => {
+      const gd = { ...cantstopGamedatas, gamestate: { ...(cantstopGamedatas.gamestate as object), active_player: HS } };
+      const p = body(await listOne(hotseatTable(String(TABLE_ID)), gd)) as { tables: Array<Record<string, unknown>>; your_turn: number };
+      expect(p.tables[0]).toMatchObject({ turn: 'yours', seat: 'hotseat', active_player: HS });
+      expect(p.your_turn).toBe(1);
+      await h!.harness.close();
+      const b = body(await listOne(hotseatTable(String(TABLE_ID)), gd, 'brief')) as { data: string[] };
+      expect(b.data[0]).toMatch(/your turn \(hot seat\)$/);
+    });
+
+    it('a real opponent at a hot-seat table is still waiting', async () => {
+      const gd = { ...cantstopGamedatas, gamestate: { ...(cantstopGamedatas.gamestate as object), active_player: OPPONENT_ID } };
+      const p = body(await listOne(hotseatTable(String(TABLE_ID)), gd)) as { tables: Array<Record<string, unknown>>; your_turn: number };
+      expect(p.tables[0]).toMatchObject({ turn: 'waiting', active_player: OPPONENT_ID });
+      expect(p.your_turn).toBe(0);
+    });
+  });
+
   it('view full keeps the table record as sent (options included)', async () => {
     const { result } = await call(
       { [LIST_PATH]: list({ [String(TABLE_ID)]: tableRecord() }), [GAMEDATAS]: ok({ data: cantstopGamedatas }) },

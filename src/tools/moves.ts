@@ -15,7 +15,7 @@
 
 import { CONFIRM_FLOW_SENTENCE, CONFIRM_INJECTION_RULE, McpToolError, toolAnnotations } from '@chrischall/mcp-utils';
 import { BgaApiError, phpAssoc, type BgaClient } from '../client.js';
-import { gameRefOf, getGamedatas, getTableRecord, stateName, turnOf, type GameRef } from '../tables.js';
+import { gameRefOf, getGamedatas, getTableRecord, stateName, turnOf, type GameRef, type TurnInfo } from '../tables.js';
 
 type Rec = Record<string, unknown>;
 
@@ -85,6 +85,32 @@ export function stillToAct(gd: Rec): string[] | undefined {
   if (turnOf(gd, undefined).state_type !== 'multipleactiveplayer') return undefined;
   const m = asRec(gd.gamestate).multiactive;
   return Array.isArray(m) ? m.map(String) : undefined;
+}
+
+/** Whose turn it is at a table, counting a hot-seat seat's turn as yours; `seat` says which of your seats. */
+export interface SeatTurn extends TurnInfo {
+  seat?: 'you' | 'hotseat';
+}
+
+/**
+ * Whose turn it is at a table, for you and the hot-seat seats you play (`rec` is the table record, which names
+ * them). Where several players act at once, it is yours while you or one of your hot-seat seats is still to act,
+ * and waits on the others once they all have. Elsewhere a hot-seat seat's turn is yours too.
+ */
+export function classifyTurn(rec: Rec, gd: Rec, me: string): SeatTurn {
+  const t = turnOf(gd, me);
+  const seats = hotseatSeats(rec);
+  const multi = stillToAct(gd);
+  if (multi !== undefined) {
+    if (multi.includes(me)) return { ...t, turn: 'yours', seat: 'you' };
+    if (multi.some((id) => seats.includes(id))) return { ...t, turn: 'yours', seat: 'hotseat' };
+    return { ...t, turn: 'waiting' };
+  }
+  if (t.turn === 'yours') return { ...t, seat: 'you' };
+  if (t.turn === 'waiting' && t.active_player !== undefined && seats.includes(t.active_player)) {
+    return { ...t, turn: 'yours', seat: 'hotseat' };
+  }
+  return t;
 }
 
 /**

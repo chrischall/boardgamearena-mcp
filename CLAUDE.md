@@ -73,8 +73,9 @@ generic reads and a generic action tool.
   `{name, values, value}`. `isRanked` reads both, then falls back to `unranked`.
 - **Hot seat.** Extra seats a user plays from their own account are named
   `_hotseat01`… in the table record; BGA's client sends their moves with
-  `testuser=<seat id>`. `bga_play_recommended` (and the typed wrappers) and `bga_wait_for_turn`
-  treat a hot-seat seat's turn as the user's.
+  `testuser=<seat id>`. Every move tool and advisor acts as `actor` (the seat to move), and
+  `bga_play_recommended`, `bga_wait_for_turn` and `bga_list_tables` treat a hot-seat seat's
+  turn as the user's, through one classifier (`classifyTurn`, src/tools/moves.ts).
 - **Pickomino has no board in gamedatas, only an op log** (`op`: `{op_id,
   op_op, op_args}`), which its client replays. `src/games/pickomino-state.ts`
   rebuilds the position from it; the op formats are documented there and the
