@@ -71,8 +71,9 @@ same-origin fetch in the user's signed-in tab. The pairing domain is
 | Game | `game_name` | Game id | State captured live |
 |---|---|---|---|
 | Can't Stop | `cantstop` | 11 | yes (`docs/recon/`) |
-| Downforce | `downforce` | 1195 | no |
-| Pickomino | `pickomino` | 2437 | no |
+| Downforce | `downforce` | 1195 | yes (fields below) |
+| Pickomino | `pickomino` | 2437 | yes (`docs/recon/pickomino-ops.json`) |
+| 6 nimmt! | `sechsnimmt` | 1008 | yes (fields below) |
 
 Game client bundles:
 `https://x.boardgamearena.net/data/themereleases/current/games/<game>/<version>/<game>.js`.
@@ -135,6 +136,22 @@ States (gamestate id → name, args):
 A bid that does not use a card of the auctioned colour is refused while you hold one
 ("You may not play this card because you have a card with the correct color on it").
 
+### 6 nimmt!
+
+Captured live on a two-seat hot-seat table (2026-12-01):
+
+- `table`: the four rows, `{<row 1-4>: [card…]}`; order a row by `location_arg`.
+- `hand`: the viewer's cards, `{<card id>: {id, type: "beef", type_arg}}`. `type_arg` is the
+  card's number (1-104). The hand is private: a hot-seat seat's is only in the read made with
+  `testuser=<seat>`.
+- `players[id].score`: starts at 66 and counts down by the bullheads taken.
+- `professional`: `"1"` is the standard game; above 1 a card may also go on a row's left end
+  (state `rowSelect`). Also `card_variant`, `draft` (the "logic" variant), `current_round`.
+
+States: `cardSelect` 3 (multiple active: `actCardSelect`), `takeRow` 5 (`actTakeRow`, your
+card is below every row), `rowSelect` 8 (professional variant: `actRowSelect`,
+`args.possibleMoves[].row_id`), `draftCard` 10 (`actDraftCard {card_id}`, logic variant).
+
 ## Moves
 
 The shape comes from BGA's framework client (`ly_studio.js`) and each game's bundle:
@@ -168,6 +185,8 @@ both seats): the format above, `actDiceChoice` and `actContinueChoice` (`true` a
 | Downforce | `keepPower` | `power` | `bga_downforce_choose` (`power`) |
 | Downforce | `jokerColorchosen` / `betColorchosen` / `colorToRemoveChosen` | `color` | `bga_downforce_choose` (`joker_color` / `bet_color` / `color_to_remove`) |
 | Downforce | `movementOrderChosen` | `order` (e.g. `inverse`) | `bga_downforce_choose` (`movement_order`) |
+| 6 nimmt! | `actCardSelect` | `card_id` (the card's id, not its number) | `bga_sechsnimmt_play_card` |
+| 6 nimmt! | `actTakeRow` / `actRowSelect` | `row_id` (1-4) | `bga_sechsnimmt_take_row` |
 | Any | any `<action>` | raw args (`lock`, `table` and `noerrortracking` are refused) | `bga_perform_action` |
 
 - Pickomino's game client sends these through `bgaPerformAction`. `lastop` is the

@@ -130,6 +130,17 @@ bga_gamedatas 812345678 | jq -c '.data.data as $d | [$d.hand[] | {card: .type_ar
 bga_gamedatas 812345678 | jq -c '.data.data | {state: .gamestates[.gamestate.id|tostring].name, args: .gamestate.args}'
 ```
 
+### 6 nimmt! (`sechsnimmt`, 1008)
+
+`table` = the four rows (`{1-4: [card…]}`, ordered by `location_arg`); `hand` = your cards,
+`{<card id>: {id, type_arg}}` where `type_arg` is the card's number. Moves send the card
+**id**, not its number. A hot seat's hand needs the read made as that seat (`testuser`):
+
+```sh
+bga_gamedatas 812345678 | jq -c '.data.data | {rows: (.table | map_values(sort_by(.location_arg|tonumber) | map(.type_arg|tonumber))),
+  hand: [.hand[] | {card: (.type_arg|tonumber), id}] | sort_by(.card), professional}'
+```
+
 ## History
 
 `GET <gameserver>/<game>/<game>/notificationHistory.html?table=<id>&from=0&privateinc=1&history=1`
@@ -181,6 +192,8 @@ bga_move --send 812345678 actContinueChoice continue=false      # only after the
 | Downforce | `keepPower` | `power` |
 | Downforce | `jokerColorchosen` / `betColorchosen` / `colorToRemoveChosen` | `color` |
 | Downforce | `movementOrderChosen` | `order` (e.g. `inverse`) |
+| 6 nimmt! | `actCardSelect` | `card_id` (the card's id, not its number) |
+| 6 nimmt! | `actTakeRow` / `actRowSelect` | `row_id` (1-4) |
 
 Pickomino's `lastop` is the highest `op_id` in `.data.data.op`; `getadie`'s `die` is the
 face (6 = worm); `getatile` is `from=<grill tile> pid=0`, or a steal `from=<owner's

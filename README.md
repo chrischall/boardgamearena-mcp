@@ -1,8 +1,8 @@
 # boardgamearena-mcp
 
 [Board Game Arena](https://boardgamearena.com/) MCP server for Claude. It reads your
-tables, whose turn it is, game state and history. For **Can't Stop**, **Pickomino** and
-**Downforce** it can advise on a move and, after you confirm, send it.
+tables, whose turn it is, game state and history. For **Can't Stop**, **Pickomino**,
+**Downforce** and **6 nimmt!** it can advise on a move and, after you confirm, send it.
 
 > This project was developed and is maintained by AI (Claude Code). Use at your own discretion.
 
@@ -76,6 +76,10 @@ message saying to sign in.
 | `bga_downforce_move_car` | Downforce move: move a car |
 | `bga_downforce_decline_move` | Downforce move: decline a movement |
 | `bga_downforce_choose` | Downforce move: keep a power, choose a joker colour, bet colour, colour to remove, or the movement order |
+| `bga_sechsnimmt_advise` | 6 nimmt!: pure maths, no table read. Ranks your hand by the bullheads each card is expected to take this turn |
+| `bga_sechsnimmt_play_card` | 6 nimmt! move: choose the card to play (by its number) |
+| `bga_sechsnimmt_take_row` | 6 nimmt! move: take a row when your card is below every row |
+| `bga_sechsnimmt_play_recommended` | 6 nimmt! move: play the advisor's card, or take the cheapest row, with the rows and hand read from the game. Refused on ranked tables |
 | `bga_wait_for_turn` | Any game: wait (polling) until it is your move, the game ends, or a timeout |
 | `bga_perform_action` | Any game: send any named action with raw args, as an escape hatch for actions no typed tool covers |
 
@@ -91,13 +95,17 @@ the result's status is `unknown`: the move may have been played. Re-read the tab
 request format and these moves: Can't Stop's dice choices and continue / stop (130
 moves, `bga_cantstop_play_recommended`), and Pickomino's roll, keep, take a grill tile
 and steal (`bga_pickomino_play_recommended`). A third, a Downforce race, verified the
-auction (bid and pass), speed cards, car moves, joker colours and bets. Confirming a Can't
+auction (bid and pass), speed cards, car moves, joker colours and bets. A fourth, 6 nimmt!
+(135 moves, `bga_sechsnimmt_play_recommended`), verified playing a card and taking a row.
+Confirming a Can't
 Stop bust, Downforce's decline / power / colour to remove / movement order, and the
 generic action still come only from each game's client code:
 make your first one at a friendly / unranked table, then check the game page.
 
 **Hot seat.** At a hot-seat table, the move tools play whichever of your seats is to move
-(BGA's `testuser`), and `bga_wait_for_turn` counts every one of them as your turn.
+(BGA's `testuser`), and `bga_wait_for_turn` counts every one of them as your turn. Where
+everyone acts at once (a 6 nimmt! card, a Downforce auction), your own seat plays first,
+then each hot-seat seat still to act, from its own hand.
 Pickomino's moves fill in `lastop` (the last game operation) from the table.
 
 Reads return player names, table options and game-log text written by other players.

@@ -96,6 +96,52 @@ describe('hot-seat seats play through every move tool', () => {
     expect((first as { isError?: boolean }).isError).toBe(true);
   });
 
+  describe('a state where several players act at once (multipleactiveplayer)', () => {
+    const multi = (active: string, multiactive: string[]) => {
+      const gd = frameworkGamedatas({ type: 'multipleactiveplayer', active }) as Record<string, unknown>;
+      return { ...gd, gamestate: { ...(gd.gamestate as object), multiactive } };
+    };
+    const run = async (gd: unknown) => {
+      h = await harnessFor({
+        [TABLE_PATH]: ok(hotseatRecord('downforce', '1195')),
+        [gdPath('downforce')]: ok({ data: gd }),
+        [act('downforce', 'passAuction')]: ok(null),
+      });
+      const args = { table_id: TABLE_ID, pass: true };
+      const first = await h.harness.callTool('bga_downforce_bid', args);
+      if (first.isError) return { first, sent: [] as Array<{ path: string }>, gds: [] as string[] };
+      const p = parseToolResult<Preview>(first);
+      await h.harness.callTool('bga_downforce_bid', { ...args, confirmToken: p.confirmToken });
+      return {
+        first,
+        sent: h.transport.apiCalls.filter((c) => c.path.includes('/passAuction.html')),
+        gds: h.transport.apiCalls.filter((c) => c.path.includes('/gamedatas.html')).map((c) => c.path),
+      };
+    };
+
+    it('you play first while you are still to act, even when active_player names the hot seat', async () => {
+      const { sent } = await run(multi(HS, [HS, USER_ID]));
+      expect(sent).toHaveLength(1);
+      expect(query(sent[0]!.path).has('testuser')).toBe(false);
+    });
+
+    it('once you have acted, the hot seat still to act plays (even when active_player names you)', async () => {
+      const { sent } = await run(multi(USER_ID, [HS]));
+      expect(query(sent[0]!.path).get('testuser')).toBe(HS);
+    });
+
+    it('a hot seat\'s move reads gamedatas as that seat (its own hand is private)', async () => {
+      const { gds } = await run(multi(USER_ID, [HS]));
+      expect(gds.some((p) => query(p).get('testuser') === HS)).toBe(true);
+    });
+
+    it('refused when none of your seats is still to act', async () => {
+      const { first } = await run(multi(USER_ID, [OPPONENT_ID]));
+      expect(first.isError).toBe(true);
+      expect(JSON.stringify(first)).toMatch(/already/i);
+    });
+  });
+
   it('bga_perform_action refuses a caller-supplied testuser (the tool picks the seat)', async () => {
     h = await harnessFor({
       [TABLE_PATH]: ok(hotseatRecord('pickomino', '2437')),

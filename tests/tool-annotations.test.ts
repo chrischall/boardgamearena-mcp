@@ -49,6 +49,10 @@ describe('tool annotations', () => {
       'bga_pickomino_roll',
       'bga_pickomino_take_die',
       'bga_pickomino_take_tile',
+      'bga_sechsnimmt_advise',
+      'bga_sechsnimmt_play_card',
+      'bga_sechsnimmt_play_recommended',
+      'bga_sechsnimmt_take_row',
       'bga_wait_for_turn',
     ]);
   });
@@ -61,8 +65,8 @@ describe('tool annotations', () => {
     expect(Object.entries(ann).filter(([, a]) => a?.readOnlyHint === true && a?.destructiveHint === true).map(([n]) => n)).toEqual([]);
   });
 
-  it('marks every tool that reaches BGA open-world; the pure Pickomino maths is closed-world', () => {
-    const PURE = ['bga_pickomino_advise'];
+  it('marks every tool that reaches BGA open-world; the pure Pickomino and 6 nimmt! maths is closed-world', () => {
+    const PURE = ['bga_pickomino_advise', 'bga_sechsnimmt_advise'];
     expect(Object.entries(ann).filter(([, a]) => a?.openWorldHint !== true).map(([n]) => n)).toEqual(PURE);
     for (const n of PURE) expect(ann[n]?.openWorldHint, n).toBe(false);
   });
@@ -75,6 +79,7 @@ describe('tool annotations', () => {
       'bga_get_history',
       'bga_cantstop_advise',
       'bga_pickomino_advise',
+      'bga_sechsnimmt_advise',
     ]) {
       expect(ann[n]?.readOnlyHint, n).toBe(true);
       expect(ann[n]?.idempotentHint, n).toBe(true);
@@ -97,6 +102,9 @@ describe('tool annotations', () => {
       'bga_pickomino_roll',
       'bga_pickomino_take_die',
       'bga_pickomino_take_tile',
+      'bga_sechsnimmt_play_card',
+      'bga_sechsnimmt_play_recommended',
+      'bga_sechsnimmt_take_row',
     ];
     expect(Object.entries(ann).filter(([, a]) => a?.readOnlyHint === false).map(([n]) => n).sort()).toEqual(MOVES);
     for (const n of MOVES) {

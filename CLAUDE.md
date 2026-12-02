@@ -3,7 +3,8 @@
 Board Game Arena MCP. It follows the fetchproxy archetype with a full bridge: every request
 rides the user's signed-in `boardgamearena.com` tab, because BGA has no player API
 and its session (cookies plus request token) lives in the browser. Its scope is
-**advice plus confirm-gated moves** for Can't Stop, Pickomino and Downforce, plus
+**advice plus confirm-gated moves** for Can't Stop, Pickomino, Downforce and 6 nimmt!
+(`sechsnimmt`), plus
 generic reads and a generic action tool.
 
 ## What is true only of this repo
@@ -41,7 +42,8 @@ generic reads and a generic action tool.
   drops `MOVE_CAVEAT`. A whole Pickomino hot-seat game verified `RollDice`,
   `getadie` and `getatile` (grill and steal). A whole Downforce
   hot-seat race verified `placeAuction`, `passAuction`, `placeSpeedCard`,
-  `moveCar`, `jokerColorchosen` and `betColorchosen`. `actFailConfirm`,
+  `moveCar`, `jokerColorchosen` and `betColorchosen`. A whole 6 nimmt! hot-seat
+  game verified `actCardSelect` and `actTakeRow` (not `actRowSelect`). `actFailConfirm`,
   Pickomino's `failedAttempt`, Downforce's `declineMovement` / `keepPower` /
   `colorToRemoveChosen` / `movementOrderChosen` and `bga_perform_action` are
   still unseen and keep `MOVE_CAVEAT` / `FRAMEWORK_DERIVED`. Mark an action verified only after seeing it work live,
@@ -65,6 +67,14 @@ generic reads and a generic action tool.
   (`[[spaces, colour], …]`). `placeAuction {card}` and `placeSpeedCard
   {card_id}` take the `type_arg`; the card id is refused ("not in your hand").
   The tools still pass ids raw; the field list is in docs/BGA-API.md.
+- **6 nimmt! hands are private.** A hot-seat seat's hand is only in gamedatas read
+  with `testuser=<seat>`, so `readGameTable` re-reads the table as the hot-seat
+  seat it plays for. Where several players act at once (`multipleactiveplayer`),
+  `active_player` names no one in particular: the user plays first while in
+  `gamestate.multiactive`, then each hot-seat seat still in it
+  (`activeHotseat`). `actCardSelect` takes the card's id, not its number
+  (`type_arg`). The advisor (src/games/sechsnimmt.ts) models the standard game
+  only, not the professional variant.
 - **Every move is `confirmWrite`-gated** (src/tools/moves.ts `gatedMove`). The
   token binds the request without `lock`, plus the user, the table and
   `notifications.move_nbr`. A 5xx or timeout after sending is

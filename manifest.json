@@ -22,7 +22,8 @@
     "board-games",
     "cantstop",
     "pickomino",
-    "downforce"
+    "downforce",
+    "6-nimmt"
   ],
   "server": {
     "type": "node",
@@ -129,6 +130,22 @@
     {
       "name": "bga_downforce_choose",
       "description": "Answer a Downforce choice: power, joker / bet / removed colour, movement order (confirm-gated; joker and bet colours live-verified)"
+    },
+    {
+      "name": "bga_sechsnimmt_advise",
+      "description": "Rank a 6 nimmt! hand by the bullheads each card is expected to take (pure maths, no table read)"
+    },
+    {
+      "name": "bga_sechsnimmt_play_card",
+      "description": "Play a 6 nimmt! card (confirm-gated; live-verified)"
+    },
+    {
+      "name": "bga_sechsnimmt_take_row",
+      "description": "Take a 6 nimmt! row (confirm-gated; live-verified)"
+    },
+    {
+      "name": "bga_sechsnimmt_play_recommended",
+      "description": "Play the advised 6 nimmt! card or row, read from the table (confirm-gated; refused on ranked tables)"
     },
     {
       "name": "bga_perform_action",
