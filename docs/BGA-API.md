@@ -77,6 +77,7 @@ In both modes the game's public client code (`x.boardgamearena.net`) and the wik
 | Purpose | Request | Answer |
 |---|---|---|
 | My tables | `GET tablemanager/tablemanager/tableinfos.html?playersfilter=<userId>&status=play` | `data.tables` (keyed by table id; may be `[]`) + `data.tableorder` |
+| My tables not started | the same with `status=open` (`bga_list_tables {include_open: true}` sends both and merges them by id) | as above. Whether `status=play` already returns a table still open is not checked live; the open read is the safe check after an unconfirmed create |
 | My account | `GET account/account/getInfo.html` | `data` = the account: `id, fullname, is_premium ("1"/"0"), is_beginner, karma, played, game_access_list` (keyed by game id; `[]` when empty) — plus personal fields (email, birthdate, city, gender, age…) that `bga_whoami` never returns. Verified live 2026-12-02 |
 | One table | `GET table/table/tableinfos.html?id=<tableId>` | `data` = the table record, plus `result.endgame_reason` once archived (e.g. `didntstart_players_left`) |
 | Game state | `GET <gameserver>/<game>/<game>/gamedatas.html?table=<tableId>` | `data.data` = gamedatas |
@@ -145,6 +146,18 @@ it started). Accept was only seen **refused** (no start pending), so its preview
   `bga_find_tables` and the join preview show them as `restrictions`.
 - Tournament tables (`tournamentopen`) are seated by their tournament, so
   `bga_find_tables` leaves them out.
+- **Checking what create made.** `bga_create_table` reads the new table back and
+  compares its game mode (`isRanked`) and its speed class (option 200 below 10 =
+  realtime, 10 and up = turn-based) with the request. A difference is `status:
+  "partial"` with a warning that points at `bga_leave_table`. 200 = 9 on a Friendly
+  realtime table is still realtime, so it is not a difference.
+- **Previews carry no other player's text.** The join / start / accept / leave
+  previews and the create result show ids, seat counts, the ranked flag, status, speed
+  and restriction kinds (`group only`, without the group's name), never player names.
+  BGA's answer comes back as `bga_answer` only when it is a string, number or boolean.
+  `bga_find_tables` returns names inside the untrusted envelope.
+- The game catalogue (`game_list`) is parsed once and kept for an hour; the account is
+  read only for a premium game's create preview.
 - The lobby also knows `expressStart`, `changeWantedPlayers {minp, maxp}`,
   `fireplayer {player}` and `invitePlayer {player: <id>}` for a real player; the
   server does not send them.

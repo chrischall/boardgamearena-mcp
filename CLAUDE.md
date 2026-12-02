@@ -108,7 +108,11 @@ generic reads and a generic action tool.
   200 BEFORE 201 (changing 200 resets 201 to Normal). A new table is Friendly
   (201 = 1) unless `ranked: true`; BGA then makes a realtime one friends-only
   (200 = 9). A filled turn-based table starts itself (`asyncplay`); turn-based
-  games in play are `asyncplay`, not `play`.
+  games in play are `asyncplay`, not `play`. Create compares the read-back game mode and
+  speed class (200 < 10 realtime) with the request and answers `partial` on a mismatch.
+  Previews and write results carry no player names or group names (`safeTableView`) and
+  `bga_answer` only as a scalar. Unknown outcomes point at `bga_list_tables
+  {include_open: true}` (adds `status=open`). The catalogue is memoised for an hour.
 - **The account** (src/account.ts): `account/account/getInfo.html`, BGA's own "who am I"
   (verified live 2026-12-02). It carries personal data (email, birthdate, city, gender,
   age): only the allowlist in `projectAccount` (id, name, premium, beginner, karma,
