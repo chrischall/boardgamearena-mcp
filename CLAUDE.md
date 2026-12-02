@@ -109,6 +109,11 @@ generic reads and a generic action tool.
   (201 = 1) unless `ranked: true`; BGA then makes a realtime one friends-only
   (200 = 9). A filled turn-based table starts itself (`asyncplay`); turn-based
   games in play are `asyncplay`, not `play`.
+- **The account** (src/account.ts): `account/account/getInfo.html`, BGA's own "who am I"
+  (verified live 2026-12-02). It carries personal data (email, birthdate, city, gender,
+  age): only the allowlist in `projectAccount` (id, name, premium, beginner, karma,
+  games played, premium-game access) may leave that module; tests/account.test.ts checks.
+  The create preview applies the lobby's premium rule (`canPlayPremium`).
 - **Context-group hints** (`src/tools/hints.ts`): every tool except the
   healthcheck is in group `work`. `bga_list_tables` is canonical (whats-new, with
   a `brief` view). `tests/mint-hints.test.ts` holds the intent table.

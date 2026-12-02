@@ -77,6 +77,7 @@ In both modes the game's public client code (`x.boardgamearena.net`) and the wik
 | Purpose | Request | Answer |
 |---|---|---|
 | My tables | `GET tablemanager/tablemanager/tableinfos.html?playersfilter=<userId>&status=play` | `data.tables` (keyed by table id; may be `[]`) + `data.tableorder` |
+| My account | `GET account/account/getInfo.html` | `data` = the account: `id, fullname, is_premium ("1"/"0"), is_beginner, karma, played, game_access_list` (keyed by game id; `[]` when empty) — plus personal fields (email, birthdate, city, gender, age…) that `bga_whoami` never returns. Verified live 2026-12-02 |
 | One table | `GET table/table/tableinfos.html?id=<tableId>` | `data` = the table record, plus `result.endgame_reason` once archived (e.g. `didntstart_players_left`) |
 | Game state | `GET <gameserver>/<game>/<game>/gamedatas.html?table=<tableId>` | `data.data` = gamedatas |
 | History | `GET <gameserver>/<game>/<game>/notificationHistory.html?table=<id>&from=0&privateinc=1&history=1` | `data.data[]` = `{move_id, time, data: [{type, log, args}]}` |
@@ -113,6 +114,7 @@ it started). Accept was only seen **refused** (no start pending), so its preview
 
 | Purpose | Request | Answer |
 |---|---|---|
+| Premium games | the game's `premium` in `game_list`; BGA's lobby creates its table only when the account is premium OR the game is a key of `game_access_list` | the create preview warns only when that rule says no |
 | Game ids | every page embeds `"game_list":[{id, name, display_name_en, premium, …}]` (1472 games) | the id `createnew` wants |
 | Open tables of a game | `GET tablemanager/tablemanager/tableinfos.html?status=open&games=<gameId>` | as "My tables"; statuses `open`, `asyncopen`, `tournamentopen` |
 | Create | `GET table/table/createnew.html?game=<gameId>&gamemode=realtime\|async&forceManual=true&is_meeting=false` | `data.table` = the new table id |

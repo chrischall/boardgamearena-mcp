@@ -39,6 +39,7 @@ import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { phpAssoc, type BgaClient, type QueryValue } from '../client.js';
 import { getTableRecord, isRanked, projectTable } from '../tables.js';
+import { canPlayPremium, getAccount } from '../account.js';
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta } from './hints.js';
 import { readAnnotations, tableIdArg } from './common.js';
@@ -215,6 +216,19 @@ export function speedLabel(v: string): string {
   return Number.isFinite(n) && n >= 10 ? `turn-based (option 200 = ${v})` : `option 200 = ${v}`;
 }
 
+/** What a create preview says about a premium game, by BGA's lobby rule (premium, or the game in your access list). */
+function premiumNote(access: boolean | undefined): Rec {
+  if (access === true) return {};
+  if (access === false) {
+    return {
+      premium_warning:
+        'A premium game, and this account is not premium (nor has it been given this game): Board Game Arena ' +
+        'will refuse to create the table. bga_whoami shows the account.',
+    };
+  }
+  return { premium_note: 'A premium game: creating its table needs a premium account (bga_whoami could not tell).' };
+}
+
 // ---------------------------------------------------------------------------
 // Tools
 
@@ -256,7 +270,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       return bgaResult({
         game: g.name,
         game_id: g.id,
-        ...(g.premium ? { premium: true } : {}),
+        ...(g.premium ? { premium_game: true } : {}),
         count: all.length,
         tables: all.slice(0, max),
         ...(all.length > max ? { more: all.length - max } : {}),
@@ -292,7 +306,13 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       }),
     },
     async ({ game, mode, ranked, hotseat_players, open, confirmToken }, ctx) => {
-      const [g, me] = await Promise.all([resolveGame(client, game), client.userId()]);
+      const [g, me, account] = await Promise.all([
+        resolveGame(client, game),
+        client.userId(),
+        // Only for the premium check: a failed read leaves it unknown rather than failing the preview.
+        getAccount(client).catch(() => undefined),
+      ]);
+      const access = g.premium && account ? canPlayPremium(account, g.id) : undefined;
       const openIt = open ?? hotseat_players.length === 0;
       const steps: Array<{ path: string; query: Record<string, QueryValue> }> = [
         { path: 'table/table/createnew.html', query: { game: g.id, gamemode: mode, forceManual: true, is_meeting: false } },
@@ -316,7 +336,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
         preview: {
           game: g.name,
           game_id: g.id,
-          ...(g.premium ? { premium: true, premium_note: 'A premium game: creating its table may need a premium account.' } : {}),
+          ...(g.premium ? { premium_game: true, ...premiumNote(access) } : {}),
           mode,
           game_mode: ranked ? 'Normal (ranked)' : 'Friendly (no ranking)',
           ranked,

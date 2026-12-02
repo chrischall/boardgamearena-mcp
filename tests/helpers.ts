@@ -11,6 +11,7 @@ import { registerGameDataTool } from '../src/tools/game-data.js';
 import { registerPerformActionTool } from '../src/tools/perform-action.js';
 import { registerAutoplayTools } from '../src/tools/autoplay.js';
 import { registerTableSetupTools } from '../src/tools/table-setup.js';
+import { registerAccountTool } from '../src/tools/account.js';
 
 /** Synthetic values only — never a real token or account id. */
 export const TOKEN = 'SynthTok0123456';
@@ -97,6 +98,7 @@ export const ALL_REGISTRARS = [
   registerPerformActionTool,
   registerAutoplayTools,
   registerTableSetupTools,
+  registerAccountTool,
 ];
 
 export async function harnessFor(routes: Record<string, unknown> = {}, code: Record<string, string> = {}) {
