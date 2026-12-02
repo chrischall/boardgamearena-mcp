@@ -28,16 +28,19 @@ afterAll(async () => {
 describe('tool annotations', () => {
   it('covers the full surface (guards against a registrar being dropped)', () => {
     expect(Object.keys(ann).sort()).toEqual([
+      'bga_accept_game_start',
       'bga_cantstop_advise',
       'bga_cantstop_choose_dice',
       'bga_cantstop_confirm_bust',
       'bga_cantstop_continue',
       'bga_cantstop_play_recommended',
+      'bga_create_table',
       'bga_downforce_bid',
       'bga_downforce_choose',
       'bga_downforce_decline_move',
       'bga_downforce_move_car',
       'bga_downforce_play_speed_card',
+      'bga_find_tables',
       'bga_game_actions',
       'bga_game_data',
       'bga_game_rules',
@@ -45,6 +48,8 @@ describe('tool annotations', () => {
       'bga_get_history',
       'bga_get_table',
       'bga_healthcheck',
+      'bga_join_table',
+      'bga_leave_table',
       'bga_list_tables',
       'bga_perform_action',
       'bga_pickomino_advise',
@@ -58,6 +63,7 @@ describe('tool annotations', () => {
       'bga_sechsnimmt_play_card',
       'bga_sechsnimmt_play_recommended',
       'bga_sechsnimmt_take_row',
+      'bga_start_table',
       'bga_wait_for_turn',
     ]);
   });
@@ -116,7 +122,16 @@ describe('tool annotations', () => {
       'bga_sechsnimmt_play_recommended',
       'bga_sechsnimmt_take_row',
     ];
-    expect(Object.entries(ann).filter(([, a]) => a?.readOnlyHint === false).map(([n]) => n).sort()).toEqual(MOVES);
+    // Table set-up writes (src/tools/table-setup.ts): creating or joining a table can be undone by leaving it;
+    // starting, accepting a start and leaving cannot.
+    const TABLE_WRITES = { bga_create_table: false, bga_join_table: false, bga_start_table: true, bga_accept_game_start: true, bga_leave_table: true };
+    expect(Object.entries(ann).filter(([, a]) => a?.readOnlyHint === false).map(([n]) => n).sort()).toEqual(
+      [...MOVES, ...Object.keys(TABLE_WRITES)].sort(),
+    );
+    for (const [n, destructive] of Object.entries(TABLE_WRITES)) {
+      expect(ann[n]?.destructiveHint, n).toBe(destructive);
+      expect(ann[n]?.idempotentHint, n).toBe(false);
+    }
     for (const n of MOVES) {
       expect(ann[n]?.destructiveHint, n).toBe(true);
       expect(ann[n]?.idempotentHint, n).toBe(false);

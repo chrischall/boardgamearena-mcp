@@ -43,6 +43,12 @@ const EXPECTED_INTENT: Record<string, string> = {
   bga_sechsnimmt_play_recommended: 'change',
   bga_perform_action: 'change',
   bga_play_recommended: 'change',
+  bga_find_tables: 'lookup',
+  bga_create_table: 'change',
+  bga_join_table: 'change',
+  bga_start_table: 'change',
+  bga_accept_game_start: 'change',
+  bga_leave_table: 'change',
 };
 
 interface Tool {

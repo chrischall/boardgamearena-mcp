@@ -27,6 +27,7 @@ import { registerPlayTool } from './tools/play.js';
 import { registerGameDataTool } from './tools/game-data.js';
 import { registerPerformActionTool } from './tools/perform-action.js';
 import { registerAutoplayTools } from './tools/autoplay.js';
+import { registerTableSetupTools } from './tools/table-setup.js';
 import { loadPlugins } from './plugin-host/loader.js';
 import { activatePlugins } from './plugin-host/registry.js';
 import { registerPluginTools } from './plugin-host/tools.js';
@@ -67,6 +68,7 @@ await runMcp({
     (server) => registerGameDataTool(server, client),
     (server) => registerPerformActionTool(server, client),
     (server) => registerAutoplayTools(server, client),
+    (server) => registerTableSetupTools(server, client),
   ],
   banner:
     `[boardgamearena-mcp] v${VERSION} — ${how} Outside assistance in RANKED Board Game Arena games breaks BGA rules: use it at friendly / ` +
