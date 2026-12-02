@@ -90,8 +90,10 @@ the result's status is `unknown`: the move may have been played. Re-read the tab
 **Which moves are live-verified.** On 2026-12-01 two whole hot-seat games verified the
 request format and these moves: Can't Stop's dice choices and continue / stop (130
 moves, `bga_cantstop_play_recommended`), and Pickomino's roll, keep, take a grill tile
-and steal (`bga_pickomino_play_recommended`). Confirming a Can't Stop bust, every
-Downforce action and the generic action still come only from each game's client code:
+and steal (`bga_pickomino_play_recommended`). A third, a Downforce race, verified the
+auction (bid and pass), speed cards, car moves, joker colours and bets. Confirming a Can't
+Stop bust, Downforce's decline / power / colour to remove / movement order, and the
+generic action still come only from each game's client code:
 make your first one at a friendly / unranked table, then check the game page.
 
 **Hot seat.** At a hot-seat table, the move tools play whichever of your seats is to move

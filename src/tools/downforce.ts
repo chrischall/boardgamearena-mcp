@@ -5,10 +5,13 @@
 // betColorchosen {color}, colorToRemoveChosen {color},
 // movementOrderChosen {order}.
 //
-// No Downforce gamedatas has been captured, so every id (card, colour,
-// destination, power, order) is passed through raw and nothing is read from
-// game-specific state: bga_get_game_state shows the raw gamedatas. The action
-// shape is the shared framework one in ./moves.ts.
+// A whole two-seat hot-seat race (2026-12-01) verified placeAuction,
+// passAuction, placeSpeedCard, moveCar, jokerColorchosen and betColorchosen.
+// declineMovement, keepPower, colorToRemoveChosen and movementOrderChosen were
+// not reached and keep the caveat. Ids are passed through raw; what gamedatas
+// holds is in docs/BGA-API.md. A speed card is named by its `type_arg` (the key
+// of `speed_cards`), NOT its card id: BGA refuses the card id. The action shape
+// is the shared framework one in ./moves.ts.
 
 import { McpToolError, confirmTokenParam } from '@chrischall/mcp-utils';
 import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
@@ -24,17 +27,24 @@ const GAME = { name: 'downforce', label: 'Downforce' };
 /** A value passed to BGA exactly as given (from the game's client, not a live capture). */
 const rawArg = (what: string) => z.union([z.number(), z.string().min(1).max(100)]).describe(what);
 
-const description = (what: string) =>
+const VERIFIED = 'Live-verified by a whole hot-seat race (2026-12-01).';
+
+const description = (what: string, verified: boolean | string) =>
   `${what} Ids are passed exactly as BGA's client sends them — read them from bga_get_game_state. ` +
-  `${FRAMEWORK_DERIVED} The preview says whether the table is ranked. ${RANKED_WARNING} ${GATE}`;
+  `${verified === true ? VERIFIED : verified === false ? FRAMEWORK_DERIVED : `${verified} ${FRAMEWORK_DERIVED}`} ` +
+  `The preview says whether the table is ranked. ${RANKED_WARNING} ${GATE}`;
+
+const CARD_NOTE =
+  'A speed card is named by its `type_arg` in gamedatas `hand` (also the key of `speed_cards`, which lists the ' +
+  'card\'s [spaces, colour] moves), not by its card id.';
 
 /** The endpoint and its one argument for each bga_downforce_choose choice. */
 const CHOICES = {
-  power: { action: 'keepPower', key: 'power', label: 'Keep power' },
-  joker_color: { action: 'jokerColorchosen', key: 'color', label: 'Joker colour' },
-  bet_color: { action: 'betColorchosen', key: 'color', label: 'Bet on colour' },
-  color_to_remove: { action: 'colorToRemoveChosen', key: 'color', label: 'Colour to remove' },
-  movement_order: { action: 'movementOrderChosen', key: 'order', label: 'Movement order' },
+  power: { action: 'keepPower', key: 'power', label: 'Keep power', verified: false },
+  joker_color: { action: 'jokerColorchosen', key: 'color', label: 'Joker colour', verified: true },
+  bet_color: { action: 'betColorchosen', key: 'color', label: 'Bet on colour', verified: true },
+  color_to_remove: { action: 'colorToRemoveChosen', key: 'color', label: 'Colour to remove', verified: false },
+  movement_order: { action: 'movementOrderChosen', key: 'order', label: 'Movement order', verified: false },
 } as const;
 
 export function registerDownforceTools(server: McpServer, client: BgaClient): void {
@@ -48,6 +58,7 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
       gameArgs: Record<string, QueryValue>;
       args: Record<string, unknown>;
       confirmToken: string | undefined;
+      verified: boolean;
     },
   ) => {
     const p = await readGameTable(client, o.table_id, GAME);
@@ -62,6 +73,7 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
       preview: { move: o.label, game_action: o.action, ...o.gameArgs, ...stateNote(p) },
       args: o.args,
       confirmToken: o.confirmToken,
+      verified: o.verified,
       next: 'Read the new position with bga_get_game_state.',
     });
   };
@@ -72,13 +84,14 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
       title: 'Downforce: bid or pass',
       description: description(
         'Bid in a Downforce car auction at a Board Game Arena table with a speed card (`card`, action ' +
-          'placeAuction) or pass (`pass: true`, action passAuction). Give exactly one.',
+          'placeAuction) or pass (`pass: true`, action passAuction). Give exactly one. ' + CARD_NOTE,
+        true,
       ),
       annotations: moveAnnotations('Downforce: bid or pass'),
       _meta: bgaMeta('change', { aliases: ['downforce bid', 'downforce auction', 'pass auction'] }),
       inputSchema: z.object({
         table_id: tableIdArg,
-        card: rawArg('The card to bid with, as BGA\'s client sends it.').optional(),
+        card: rawArg('The speed card to bid with: its `type_arg` from gamedatas `hand`, not its card id.').optional(),
         pass: z.boolean().optional().describe('true to pass in this auction instead of bidding.'),
         confirmToken: confirmTokenParam,
       }),
@@ -96,6 +109,7 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
         gameArgs: bid ? { card } : {},
         args: { table_id, ...(bid ? { card } : { pass: true }) },
         confirmToken,
+        verified: true,
       });
     },
   );
@@ -104,12 +118,12 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
     'bga_downforce_play_speed_card',
     {
       title: 'Downforce: play a speed card',
-      description: description('Play a speed card in Downforce at a Board Game Arena table (action placeSpeedCard).'),
+      description: description(`Play a speed card in Downforce at a Board Game Arena table (action placeSpeedCard). ${CARD_NOTE}`, true),
       annotations: moveAnnotations('Downforce: play a speed card'),
       _meta: bgaMeta('change', { aliases: ['downforce play card', 'speed card'] }),
       inputSchema: z.object({
         table_id: tableIdArg,
-        card_id: rawArg('The speed card id, as BGA\'s client sends it.'),
+        card_id: rawArg('The speed card: its `type_arg` from gamedatas `hand`, not its card id.'),
         confirmToken: confirmTokenParam,
       }),
     },
@@ -122,6 +136,7 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
         gameArgs: { card_id },
         args: { table_id, card_id },
         confirmToken,
+        verified: true,
       }),
   );
 
@@ -131,7 +146,9 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
       title: 'Downforce: move a car',
       description: description(
         'Move a car in Downforce at a Board Game Arena table (action moveCar): the car\'s `color` and the ' +
-          '`destination` space; `use_best` is sent only when given.',
+          '`destination` space; `use_best` is sent only when given. The state\'s args list `color`, `speed` and ' +
+          '`paths` (each a list of spaces): the destination is the last space of one path.',
+        true,
       ),
       annotations: moveAnnotations('Downforce: move a car'),
       _meta: bgaMeta('change', { aliases: ['downforce move', 'move car'] }),
@@ -152,6 +169,7 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
         gameArgs: { color, destination, ...(use_best !== undefined ? { use_best } : {}) },
         args: { table_id, color, destination, ...(use_best !== undefined ? { use_best } : {}) },
         confirmToken,
+        verified: true,
       }),
   );
 
@@ -159,7 +177,7 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
     'bga_downforce_decline_move',
     {
       title: 'Downforce: decline a movement',
-      description: description('Decline a movement in Downforce at a Board Game Arena table (action declineMovement).'),
+      description: description('Decline a movement in Downforce at a Board Game Arena table (action declineMovement).', false),
       annotations: moveAnnotations('Downforce: decline a movement'),
       _meta: bgaMeta('change', { aliases: ['downforce decline', 'skip movement'] }),
       inputSchema: z.object({ table_id: tableIdArg, confirmToken: confirmTokenParam }),
@@ -173,6 +191,7 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
         gameArgs: {},
         args: { table_id },
         confirmToken,
+        verified: false,
       }),
   );
 
@@ -185,6 +204,8 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
           '`joker_color` (jokerColorchosen {color}), `bet_color` (betColorchosen {color}), `color_to_remove` ' +
           '(colorToRemoveChosen {color}), `movement_order` (movementOrderChosen {order}, e.g. "inverse"). ' +
           '`value` is sent as that one argument.',
+        'The joker_color and bet_color choices are live-verified (a whole hot-seat race, 2026-12-01); for power, ' +
+          'color_to_remove and movement_order:',
       ),
       annotations: moveAnnotations('Downforce: make a choice'),
       _meta: bgaMeta('change', { aliases: ['downforce bet', 'downforce power', 'downforce color'] }),
@@ -207,6 +228,7 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
         gameArgs: { [c.key]: value },
         args: { table_id, choice, value },
         confirmToken,
+        verified: c.verified,
       });
     },
   );

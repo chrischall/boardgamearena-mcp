@@ -153,7 +153,7 @@ describe('guards', () => {
     expect(action).toBe('passAuction');
   });
 
-  it('every Downforce tool warns about ranked play and says its shape is not yet live-verified', async () => {
+  it('every Downforce tool warns about ranked play; the moves a live game used say so, the others keep the caveat', async () => {
     h = await harnessFor({});
     const tools = (await h.harness.client.listTools()).tools.filter((x) => x.name.startsWith('bga_downforce_'));
     expect(tools.map((x) => x.name).sort()).toEqual([
@@ -163,10 +163,50 @@ describe('guards', () => {
       'bga_downforce_move_car',
       'bga_downforce_play_speed_card',
     ]);
+    const byName = Object.fromEntries(tools.map((x) => [x.name, x.description ?? '']));
     for (const tool of tools) {
       expect(tool.description, tool.name).toMatch(/RANKED/);
       expect(tool.description, tool.name).toMatch(/unranked/);
-      expect(tool.description, tool.name).toMatch(/NOT yet live-verified/);
     }
+    for (const name of ['bga_downforce_bid', 'bga_downforce_play_speed_card', 'bga_downforce_move_car']) {
+      expect(byName[name], name).toMatch(/Live-verified/);
+      expect(byName[name], name).not.toMatch(/NOT yet live-verified/);
+    }
+    expect(byName.bga_downforce_decline_move).toMatch(/NOT yet live-verified/);
+    expect(byName.bga_downforce_choose).toMatch(/joker_color.*bet_color.*live-verified/s);
+    expect(byName.bga_downforce_choose).toMatch(/NOT yet live-verified/);
+  });
+
+  it('a speed card is named by its type_arg, which the descriptions say', async () => {
+    h = await harnessFor({});
+    const tools = (await h.harness.client.listTools()).tools;
+    for (const name of ['bga_downforce_bid', 'bga_downforce_play_speed_card']) {
+      expect(JSON.stringify(tools.find((t) => t.name === name)), name).toMatch(/type_arg/);
+    }
+  });
+});
+
+describe('Downforce previews carry the caveat only for unseen moves', () => {
+  const caveatOf = async (tool: string, args: Record<string, unknown>) => {
+    const { first } = await play(tool, { table_id: TABLE_ID, ...args });
+    await h?.harness.close();
+    h = undefined;
+    return first.preview.caveat;
+  };
+
+  it('verified: bid, pass, speed card, move car, joker colour, bet colour', async () => {
+    expect(await caveatOf('bga_downforce_bid', { card: '35' })).toBeUndefined();
+    expect(await caveatOf('bga_downforce_bid', { pass: true })).toBeUndefined();
+    expect(await caveatOf('bga_downforce_play_speed_card', { card_id: '35' })).toBeUndefined();
+    expect(await caveatOf('bga_downforce_move_car', { color: 'Black', destination: 11 })).toBeUndefined();
+    expect(await caveatOf('bga_downforce_choose', { choice: 'joker_color', value: 'Blue' })).toBeUndefined();
+    expect(await caveatOf('bga_downforce_choose', { choice: 'bet_color', value: 'Green' })).toBeUndefined();
+  });
+
+  it('unseen: decline, power, colour to remove, movement order', async () => {
+    expect(await caveatOf('bga_downforce_decline_move', {})).toBeDefined();
+    expect(await caveatOf('bga_downforce_choose', { choice: 'power', value: 'Bold' })).toBeDefined();
+    expect(await caveatOf('bga_downforce_choose', { choice: 'color_to_remove', value: 'Red' })).toBeDefined();
+    expect(await caveatOf('bga_downforce_choose', { choice: 'movement_order', value: 'inverse' })).toBeDefined();
   });
 });

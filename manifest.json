@@ -112,15 +112,15 @@
     },
     {
       "name": "bga_downforce_bid",
-      "description": "Bid a card or pass in a Downforce car auction (confirm-gated; action shape not yet live-verified)"
+      "description": "Bid a card or pass in a Downforce car auction (confirm-gated; live-verified)"
     },
     {
       "name": "bga_downforce_play_speed_card",
-      "description": "Play a Downforce speed card (confirm-gated; action shape not yet live-verified)"
+      "description": "Play a Downforce speed card (confirm-gated; live-verified)"
     },
     {
       "name": "bga_downforce_move_car",
-      "description": "Move a Downforce car to a destination space (confirm-gated; action shape not yet live-verified)"
+      "description": "Move a Downforce car to a destination space (confirm-gated; live-verified)"
     },
     {
       "name": "bga_downforce_decline_move",
@@ -128,7 +128,7 @@
     },
     {
       "name": "bga_downforce_choose",
-      "description": "Answer a Downforce choice: power, joker / bet / removed colour, movement order (confirm-gated)"
+      "description": "Answer a Downforce choice: power, joker / bet / removed colour, movement order (confirm-gated; joker and bet colours live-verified)"
     },
     {
       "name": "bga_perform_action",

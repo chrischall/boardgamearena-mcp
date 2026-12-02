@@ -67,6 +67,11 @@ when a table is ranked.
   {card_id}`, `bga_downforce_move_car {color, destination, use_best?}`,
   `bga_downforce_decline_move`, `bga_downforce_choose {choice: power |
   joker_color | bet_color | color_to_remove | movement_order, value}`.
+- A speed card is named by its **`type_arg`** in gamedatas `hand` (the key of
+  `speed_cards`), not its card id. `moveCar`'s state args list `paths`: the
+  destination is a path's last space.
+- Live-verified: bid / pass, speed card, move car, joker and bet colours. The
+  other choices and the decline keep the "not yet live-verified" caveat.
 
 ## Any game
 
