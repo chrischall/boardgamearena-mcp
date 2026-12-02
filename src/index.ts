@@ -22,6 +22,7 @@ import { registerSechsnimmtTools } from './tools/sechsnimmt.js';
 import { registerGameActionsTool } from './tools/game-actions.js';
 import { registerGameRulesTool } from './tools/game-rules.js';
 import { registerPlayTool } from './tools/play.js';
+import { registerGameDataTool } from './tools/game-data.js';
 import { registerPerformActionTool } from './tools/perform-action.js';
 import { registerAutoplayTools } from './tools/autoplay.js';
 import { VERSION } from './version.js';
@@ -45,6 +46,7 @@ await runMcp({
     (server) => registerGameActionsTool(server, client),
     (server) => registerGameRulesTool(server, client),
     (server) => registerPlayTool(server, client),
+    (server) => registerGameDataTool(server, client),
     (server) => registerPerformActionTool(server, client),
     (server) => registerAutoplayTools(server, client),
   ],

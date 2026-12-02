@@ -118,6 +118,12 @@ generic reads and a generic action tool.
   `en.doc.boardgamearena.com/api.php` (direct). Both direct fetches go through
   the client's injectable `codeFetch` and are pinned to those URL shapes; tests
   stub them with `stubCode` (tests/helpers.ts). Wiki text is untrusted.
+  `bga_game_data` (src/tools/game-data.ts) exposes the whole gamedatas as the
+  seat to act: an outline (`outline` in src/game-data.ts: named-field records
+  stay expanded, id-keyed maps and lists show size + one entry's shape) or a
+  dotted path; `bga_search_game_code` greps the cached client code. Rules
+  (what matters) + data (where) + code (what a field means) is the generic
+  route to a game with no advisor; state args alone do not carry the board.
 - Wire reference: `docs/BGA-API.md`. For shell access without the server, use
   `skills/boardgamearena-fpx/` (`scripts/bga.sh`, profile `bga`).
 

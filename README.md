@@ -60,6 +60,8 @@ message saying to sign in.
 | `bga_list_tables` | Your tables in play: game, ranked or not, players, progression and whose turn (`view: "brief"` gives one line per table, your turn first) |
 | `bga_get_table` | One table record: status, ranked flag, game server, players, game page URL, and why it ended once archived |
 | `bga_get_game_state` | The live state: state name, possible actions and their args, whose turn, scores, plus the game's own fields as BGA sends them |
+| `bga_game_data` | Any game: its own data (board, circuit, pieces, private hands) as the seat to act — an outline to find where things are, then any dotted path in full (e.g. Heat's `circuitDatas.corners`, each corner's speed limit) |
+| `bga_search_game_code` | Any game: search its client code for a field or word, to learn what the data means from how the game uses it |
 | `bga_game_actions` | Any game: how it sends each action (the argument names, which are JSON, and the game's code around the call), read from the game's own client code. With `bga_get_game_state` and `bga_perform_action` it plays games no typed tool covers |
 | `bga_game_rules` | Any game: what it is, its ratings and tie-breaker, this table's settings with what each means, the rules summary and strategy tips from the BGA wiki as text, and the most-liked rulebooks and videos |
 | `bga_get_history` | The game log as text, newest moves with `last` |

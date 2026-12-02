@@ -100,6 +100,13 @@ a game has them.
    faster than its limit costs Heat, and with none left the car spins out (back,
    gear 1, more Stress). A player who maximises speed every turn never finishes;
    plan every move against what that rule costs, and look a turn ahead.
+   Then find the data that rule needs. `bga_game_data {table_id}` outlines the
+   game's own data (board, circuit, pieces, your private hand) and `path` reads
+   any part in full: in Heat, `circuitDatas.corners` gives each corner's `speed`
+   limit and its `sector` (the cells up to the next corner), and
+   `constructors.<n>` gives each car's `gear`, `engine` (Heat left) and
+   `distanceToCorner`. When a field's meaning is unclear,
+   `bga_search_game_code {table_id, query}` shows how the game's own code uses it.
 2. `bga_get_game_state {table_id}` — what is on offer now: the state, its
    `prompt`, `possibleactions` and `args` (where the choices are, e.g. card ids).
    Where several players act at once it lists `still_to_act`; at a hot-seat table
