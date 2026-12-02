@@ -15,6 +15,7 @@
 // array as `[]`, so a keyed map (`data.tables`, Can't Stop's `columns`) can
 // arrive as an array — see {@link phpAssoc}.
 
+import { codeUrl } from './game-code.js';
 import { randomUUID } from 'node:crypto';
 import { McpToolError, WriteOutcomeUnknownError, isTimeoutError, truncateErrorMessage } from '@chrischall/mcp-utils';
 import type { BgaTransport, BridgeProbeResult, BridgeStatus, FetchResult } from './transport.js';
@@ -98,17 +99,63 @@ interface Session {
 /** A failure that may mean a stale token: retried once with a fresh one. */
 class AuthLooking extends Error {}
 
+/** Fetches a public URL (the game's client code): global fetch by default, a stub in tests. */
+export type CodeFetch = (url: string) => Promise<{ status: number; body: string }>;
+
+const CODE_LIMIT = 8 * 1024 * 1024;
+
+const defaultCodeFetch: CodeFetch = async (url) => {
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: 'error' });
+  const body = res.ok ? await res.text() : '';
+  return { status: res.status, body };
+};
+
 export interface BgaClientOptions {
   transport: BgaTransport;
+  /** How a game's public client code is fetched (tests pass a stub). */
+  codeFetch?: CodeFetch;
 }
 
 export class BgaClient {
   private readonly transport: BgaTransport;
+  private readonly codeFetch: CodeFetch;
   private session: Session | undefined;
   private sessionInFlight: Promise<Session> | undefined;
 
   constructor(opts: BgaClientOptions) {
     this.transport = opts.transport;
+    this.codeFetch = opts.codeFetch ?? defaultCodeFetch;
+  }
+
+  /**
+   * GET an HTML page of the site (relative to its root) through the signed-in tab, e.g. a game page
+   * `/<gameserver>/<game>?table=<id>`. Returns the page text.
+   */
+  async pageGet(path: string, query?: Record<string, QueryValue>): Promise<string> {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('//')) {
+      throw new BgaApiError(`BGA paths must be relative to ${ORIGIN}: ${JSON.stringify(path)}`);
+    }
+    const full = withQuery(`/${path.replace(/^\/+/, '')}`, query);
+    const res = await this.transport.fetch({ path: full, method: 'GET' });
+    if (res.status < 200 || res.status >= 300) {
+      throw new BgaApiError(`Board Game Arena GET ${full.split('?')[0]} failed with HTTP ${res.status}`, res.status);
+    }
+    return res.body;
+  }
+
+  /**
+   * A game's public client code from x.boardgamearena.net (no session needed; not through the bridge).
+   * Only the game-code URL pattern is fetched (see codeUrl). Undefined when the file does not exist.
+   */
+  async codeGet(game: string, version: string, file: string): Promise<string | undefined> {
+    const url = codeUrl(game, version, file);
+    const res = await this.codeFetch(url);
+    if (res.status === 404 || res.status === 403) return undefined;
+    if (res.status < 200 || res.status >= 300) {
+      throw new BgaApiError(`Fetching the game's code (${file}) failed with HTTP ${res.status}`, res.status);
+    }
+    if (res.body.length > CODE_LIMIT) throw new BgaApiError(`The game's code (${file}) is larger than expected.`);
+    return res.body;
   }
 
   async start(): Promise<void> {
