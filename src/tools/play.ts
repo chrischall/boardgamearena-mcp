@@ -1,6 +1,6 @@
-// Playing the advisor's move, for any game with an advisor in its module
-// (src/games/modules.ts): one path for the generic bga_play_recommended and the
-// typed bga_<game>_play_recommended tools. Read the table (as the hot-seat seat
+// Playing the advisor's move, for any game whose plugin has an advisor (a
+// built-in in src/plugins/ or a dropped-in one): one path for the generic
+// bga_play_recommended and the plugins' typed *_play_recommended tools. Read the table (as the hot-seat seat
 // to act, when it is one), refuse ranked tables and someone else's turn, ask the
 // game's advisor, fill in what the table holds, send through the shared gate.
 
@@ -8,15 +8,13 @@ import { McpToolError, confirmTokenParam } from '@chrischall/mcp-utils';
 import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { BgaClient } from '../client.js';
-import { GAME_MODULES, gameModule } from '../games/modules.js';
+import { advisedGames, gameModule } from '../plugin-host/registry.js';
 import { isRanked } from '../tables.js';
 import { RANKED_WARNING } from '../view.js';
 import { bgaMeta } from './hints.js';
 import { tableIdArg } from './common.js';
-import { GATE, gatedMove, moveAnnotations, readGameTable, refuseIfNotMyTurn, stateNote } from './moves.js';
-
-/** The games with an advisor, by BGA name. */
-export const advisedGames = (): string[] => Object.values(GAME_MODULES).filter((m) => m.recommend).map((m) => m.game);
+import { gatedMove } from './gate.js';
+import { GATE, moveAnnotations, readGameTable, refuseIfNotMyTurn, stateNote } from './moves.js';
 
 export async function playRecommended(
   client: BgaClient,

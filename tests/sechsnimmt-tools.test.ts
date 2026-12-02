@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseToolResult } from '@chrischall/mcp-utils/test';
-import { USER_ID, harnessFor, ok } from './helpers.js';
+import { USER_ID, harnessFor, ok, payload } from './helpers.js';
 import { OPPONENT_ID, TABLE_ID, frameworkGamedatas, tableRecord } from './fixtures.js';
-import { sechsnimmtPosition } from '../src/tools/sechsnimmt.js';
+import { sechsnimmtPosition } from '../src/games/sechsnimmt.js';
 
 // Synthetic tables shaped like a live 6 nimmt! capture (2026-12-01): `table` holds the rows
 // ({row: [card]}, ordered by location_arg), `hand` the viewer's cards ({id, type_arg = the number}).
@@ -222,5 +222,35 @@ describe('live verification (a whole hot-seat game, 2026-12-01)', () => {
     expect(tools.bga_sechsnimmt_play_card).not.toMatch(/NOT yet live-verified/);
     expect(tools.bga_sechsnimmt_take_row).toMatch(/actTakeRow.*live-verified/is);
     expect(tools.bga_sechsnimmt_take_row).toMatch(/NOT yet live-verified/);
+  });
+});
+
+describe('bga_wait_for_turn where several act at once (6 nimmt! card select)', () => {
+  const wait = async (multiactive: string[], rec: unknown) => {
+    h = await harnessFor({ [TABLE_PATH]: ok(rec), [GD]: ok({ data: gdAt('cardSelect', { multiactive }) }) });
+    // timeout 1s < poll 2s: one poll, then it times out without a second read.
+    return payload(await h.harness.callTool('bga_wait_for_turn', { table_id: TABLE_ID, timeout_seconds: 1, poll_seconds: 2 })) as Record<string, unknown>;
+  };
+  const remoteTable = () =>
+    tableRecord({
+      game_name: 'sechsnimmt',
+      game_id: '1008',
+      players: { [USER_ID]: { fullname: 'PlayerOne', table_order: '1' }, [OPPONENT_ID]: { fullname: 'PlayerTwo', table_order: '2' } },
+    });
+
+  it('is not your turn once you have played and only a remote opponent is still to act', async () => {
+    const p = await wait([OPPONENT_ID], remoteTable());
+    expect(p.your_turn).toBe(false);
+    expect(p.turn).toBe('waiting');
+  });
+
+  it('is your turn while you are still to act (seat: you)', async () => {
+    const p = await wait([USER_ID, OPPONENT_ID], remoteTable());
+    expect(p).toMatchObject({ your_turn: true, seat: 'you' });
+  });
+
+  it('is a hot-seat seat\'s turn once you have played and it is still to act (seat: hotseat)', async () => {
+    const p = await wait([HS], hotseatTable());
+    expect(p).toMatchObject({ your_turn: true, seat: 'hotseat' });
   });
 });

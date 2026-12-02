@@ -48,6 +48,7 @@ the fetchproxy bridge (`127.0.0.1:37149`).
 | Variable | Required | |
 |---|---|---|
 | `BGA_WS_PORT` | no | Override the fetchproxy WebSocket port (default 37149). |
+| `BGA_PLUGINS_DIR` | no | Directory of extra game plugins (`.js` / `.mjs`) to load at startup (default `~/.boardgamearena-mcp/plugins`). See [Game plugins](#game-plugins). |
 
 Nothing else needs configuring. A signed-out browser shows up on the first call, with a
 message saying to sign in.
@@ -119,6 +120,17 @@ They come back inside an untrusted-data envelope.
 The endpoints, request token, envelope and every move action are documented in
 [`docs/BGA-API.md`](docs/BGA-API.md).
 
+## Game plugins
+
+Each game this MCP knows (its actions, data notes, position reader, advisor and typed
+tools) is one plugin file. The built-in ones are `src/plugins/<game>.ts`. Drop a `.js` /
+`.mjs` plugin into `~/.boardgamearena-mcp/plugins` (or `BGA_PLUGINS_DIR`) and restart:
+`bga_get_game_state`, `bga_game_actions`, `bga_perform_action` and `bga_play_recommended`
+pick the game up, and its typed tools are registered with the ranked-play warning and the
+confirm flow enforced. A plugin for a built-in game overrides it. A broken plugin is
+skipped with a warning on stderr. [`docs/PLUGINS.md`](docs/PLUGINS.md) documents the
+interface, with a minimal example in [`docs/plugins/example.mjs`](docs/plugins/example.mjs).
+
 ## Without the server: the `boardgamearena-fpx` skill
 
 [`skills/boardgamearena-fpx`](skills/boardgamearena-fpx/SKILL.md) gives the same reads
@@ -130,7 +142,7 @@ a preview-then-`--send` move helper.
 
 ```sh
 npm install
-npm run build      # tsc --noEmit + esbuild bundle → dist/bundle.js
+npm run build      # regenerate the built-in plugin index, tsc --noEmit + esbuild bundle → dist/bundle.js
 npm test           # typecheck + vitest (all mocked; no network)
 npm run typecheck
 ```

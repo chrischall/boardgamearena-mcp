@@ -5,13 +5,14 @@ import { describe, expect, it } from 'vitest';
  * The server's env knobs, as documented in mint.yaml's `env:` list, must be
  * settable on every install path with the same required flag: manifest.json
  * (.mcpb, wired through user_config) and server.json (MCP registry). There is
- * no required config: the BGA session lives in the browser, so the only knob is
- * the shared fetchproxy port.
+ * no required config: the BGA session lives in the browser, so the knobs are the
+ * shared fetchproxy port and where dropped-in game plugins live.
  */
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
 const EXPECTED: Record<string, boolean> = {
   BGA_WS_PORT: false,
+  BGA_PLUGINS_DIR: false,
 };
 
 describe('env surface', () => {

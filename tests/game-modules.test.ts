@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_MODULES, actionSpec, gameModule } from '../src/games/modules.js';
+import { actionSpec, gameModule, plugins } from '../src/plugin-host/registry.js';
 
-// The game modules are what the typed tools and the generic tools share: each game's actions
-// (with which were seen to work live), its notes, its position reader and its advisor.
+const GAME_MODULES = Object.fromEntries(plugins().map((p) => [p.game, p]));
 
-describe('game modules', () => {
+// The game plugins (src/plugins/*.ts) are what the typed tools and the generic tools share: each game's
+// actions (with which were seen to work live), its notes, its position reader and its advisor.
+
+describe('built-in game plugins', () => {
   it('covers the games this MCP has played', () => {
     expect(Object.keys(GAME_MODULES).sort()).toEqual(['cantstop', 'downforce', 'heat', 'pickomino', 'sechsnimmt']);
     expect(gameModule('racer')).toBeUndefined();

@@ -12,7 +12,9 @@ generic reads and a generic action tool.
 - **Ranked play (owner decision 2026-12-01).** BGA treats outside assistance in
   ranked games as cheating. `RANKED_WARNING` (src/view.ts) must appear in the
   description of every advisor, `bga_get_game_state` and every move tool.
-  `tests/docs.test.ts` enforces this for any new tool. Every move preview carries
+  `tests/docs.test.ts` enforces this for any new tool, and the plugin framework
+  (`pluginToolDescription`, src/plugin-host/tools.ts) appends it to any plugin
+  tool that leaves it out (plus the confirm-flow sentence on a move). Every move preview carries
   `ranked` and `ranked_note` (`rankedNote` in src/tools/moves.ts). `unranked: "0"`
   means ranked, and a missing flag is treated as ranked.
 - **Request token.** Every XHR sends `X-Request-Token` (scraped from
@@ -39,7 +41,7 @@ generic reads and a generic action tool.
   (plus `testuser=<seat>` for a hot-seat seat). A whole Can't Stop game
   (2026-12-01, 130 moves) verified the format and `actDiceChoice` /
   `actContinueChoice`. Whether an action is verified lives in ONE place, its
-  game module's `ActionSpec.verified` (src/games/modules.ts); `gatedMove` reads
+  game plugin's `ActionSpec.verified` (src/plugins/<game>.ts); `gatedMove` reads
   it and drops `MOVE_CAVEAT` for verified actions, whichever tool sends them
   (typed, `bga_perform_action` or `bga_play_recommended`). `tests/game-modules.test.ts`
   pins the verified list. A whole Pickomino hot-seat game verified `RollDice`,
@@ -78,7 +80,9 @@ generic reads and a generic action tool.
   (`activeHotseat`). `actCardSelect` takes the card's id, not its number
   (`type_arg`). The advisor (src/games/sechsnimmt.ts) models the standard game
   only, not the professional variant.
-- **Every move is `confirmWrite`-gated** (src/tools/moves.ts `gatedMove`). The
+- **Every move is `confirmWrite`-gated** (src/tools/gate.ts `gatedMove`; split
+  from src/tools/moves.ts so the plugin SDK can import moves.ts without a cycle
+  through the registry). The
   token binds the request without `lock`, plus the user, the table and
   `notifications.move_nbr`. A 5xx or timeout after sending is
   `WriteOutcomeUnknownError` and yields a `status: "unknown"` result, never a
@@ -92,15 +96,26 @@ generic reads and a generic action tool.
   add a captured response containing real tokens or other players' private data.
 - **Testing.** Never call BGA live from tests or while developing. Use the
   recon fixtures and `StubTransport` (tests/helpers.ts).
-- **Game modules sit under every tool** (src/games/modules.ts). A game module
-  holds the game's actions (arguments, meaning, typed tool, verified), data notes,
-  a position reader, an advisor (`recommend`, src/games/recommend.ts) and args
-  the table fills in (`fillArgs`, e.g. Pickomino `lastop`). The generic tools use
-  it: `bga_get_game_state` adds `game_view`, `bga_game_actions` adds `known`
-  specs and `game_notes`, `bga_perform_action` checks arguments and fills them,
-  `bga_play_recommended` runs the advisor. The typed `bga_<game>_play_recommended`
-  tools are wrappers over `playRecommended` (src/tools/play.ts). A new game =
-  a module (+ an advisor for autoplay); typed tools are optional sugar.
+- **Game plugins sit under every tool** (docs/PLUGINS.md). One file per game,
+  `src/plugins/<game>.ts`, default-exports a `GamePlugin` (src/plugin-sdk.ts,
+  `apiVersion: 1`): actions (arguments, meaning, sending tool, verified), data
+  notes, a position reader, an advisor (`recommend`), args the table fills in
+  (`fillArgs`, e.g. Pickomino `lastop`) and its typed tools. Generic code has no
+  per-game names: it iterates the active plugins (src/plugin-host/registry.ts).
+  `bga_get_game_state` adds `game_view`, `bga_game_actions` adds `known` specs
+  and `game_notes`, `bga_perform_action` checks arguments and fills them,
+  `bga_play_recommended` runs the advisor, and `registerPluginTools`
+  (src/plugin-host/tools.ts) registers each plugin's typed tools, deriving
+  annotations and hints from the tool's `kind` (`move` / `advice` / `calc`).
+  A built-in plugin imports only `../plugin-sdk.js` and its own logic in
+  `src/games/` (tests/plugins.test.ts checks). `src/plugin-host/builtins.generated.ts`
+  is generated from the directory by `scripts/gen-plugins.mjs` (`npm run
+  gen:plugins`, run by build / typecheck / bundle) and is committed; never edit
+  it by hand. At boot index.ts activates the built-ins plus every `.js`/`.mjs` in
+  `BGA_PLUGINS_DIR` (default `~/.boardgamearena-mcp/plugins`,
+  src/plugin-host/loader.ts); a dropped-in plugin for a built-in game overrides
+  it, and an invalid one is skipped with a stderr warning. A new game = a plugin
+  file (+ an advisor for autoplay); typed tools are optional sugar.
 - **Heat advisor** (src/games/heat.ts) plays by the corner rule from the rules
   text: crossing a corner line over its limit costs Heat = the difference; an
   engine that cannot pay spins out (back, gear 1, +1/+2 Stress). It reads
@@ -129,8 +144,8 @@ generic reads and a generic action tool.
 
 ## Commands
 
-`npm run build` (tsc --noEmit + esbuild bundle) · `npm test` (typecheck + vitest)
-· `npm run typecheck` ·
+`npm run build` (gen:plugins + tsc --noEmit + esbuild bundle) · `npm test` (typecheck + vitest)
+· `npm run typecheck` · `npm run gen:plugins` ·
 `node ~/git/mcp-utils/scripts/audit-annotations.mjs dist/bundle.js --strict`
 (the entry file comes FIRST).
 

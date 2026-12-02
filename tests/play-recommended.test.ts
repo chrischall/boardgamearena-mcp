@@ -3,7 +3,7 @@ import { parseToolResult } from '@chrischall/mcp-utils/test';
 import { USER_ID, harnessFor, ok } from './helpers.js';
 import { TABLE_ID, frameworkGamedatas, tableRecord } from './fixtures.js';
 
-// bga_play_recommended: the generic autoplay, dispatching to the game module's advisor.
+// bga_play_recommended: the generic autoplay, dispatching to the game plugin's advisor.
 // Synthetic tables only.
 
 const TABLE_PATH = '/table/table/tableinfos.html';

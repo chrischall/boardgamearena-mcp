@@ -86,7 +86,7 @@ describe('bga_perform_action', () => {
   });
 });
 
-describe('bga_perform_action at a game this MCP knows (src/games/modules.ts)', () => {
+describe('bga_perform_action at a game this MCP knows (its plugin, src/plugins/)', () => {
   it('shows the action\'s known arguments and drops the caveat for a live-verified action', async () => {
     h = await harnessFor(routes());
     const first = parseToolResult<Preview>(
@@ -104,7 +104,7 @@ describe('bga_perform_action at a game this MCP knows (src/games/modules.ts)', (
     expect(sent(h.transport)).toEqual([]);
   });
 
-  it('an action the game module does not list is still sent, with the caveat', async () => {
+  it('an action the game plugin does not list is still sent, with the caveat', async () => {
     h = await harnessFor(routes());
     const first = parseToolResult<Preview>(
       await h.harness.callTool('bga_perform_action', { table_id: TABLE_ID, action: 'someAction', args: {} }),

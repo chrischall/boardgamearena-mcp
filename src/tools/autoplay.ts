@@ -1,21 +1,20 @@
 // Whole-game play: wait for your turn, then play the advisor's pick.
 //
-// `bga_wait_for_turn` is a read-only poll (any game). `bga_cantstop_play_recommended`
-// plays whatever Can't Stop decision is pending, exactly as bga_cantstop_advise
-// recommends, through the same confirm gate as the hand-picked moves. Looping the
-// two plays a whole game. Autoplay is refused outright on ranked (or unknown) tables:
-// a bot playing for you in ranked play is precisely what BGA's rules forbid.
+// `bga_wait_for_turn` is a read-only poll (any game). Paired with
+// bga_play_recommended (./play.ts) or a plugin's typed *_play_recommended tool,
+// looping the two plays a whole game. Autoplay is refused outright on ranked (or
+// unknown) tables: a bot playing for you in ranked play is precisely what BGA's
+// rules forbid.
 
-import { confirmTokenParam, currentCallSignal } from '@chrischall/mcp-utils';
+import { currentCallSignal } from '@chrischall/mcp-utils';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { BgaClient } from '../client.js';
 import { gameRefOf, getGamedatas, getTableRecord, turnOf, type Turn } from '../tables.js';
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta } from './hints.js';
-import { playRecommended } from './play.js';
 import { readAnnotations, tableIdArg } from './common.js';
-import { GATE, asRec, hotseatSeats, moveAnnotations, str } from './moves.js';
+import { asRec, hotseatSeats, stillToAct, str } from './moves.js';
 
 // ---------------------------------------------------------------------------
 // Waiting
@@ -111,11 +110,22 @@ async function pollTable(client: BgaClient, tableId: number): Promise<WaitPoll> 
   const ref = gameRefOf(rec, tableId);
   const [gd, me] = await Promise.all([getGamedatas(client, ref), client.userId()]);
   const t = turnOf(gd, me);
-  const hotseat = t.turn === 'waiting' && t.active_player !== undefined && hotseatSeats(rec).includes(t.active_player);
+  const seats = hotseatSeats(rec);
+  // Where several act at once, 'everyone' is only the user's turn while the user or one of their
+  // hot-seat seats is still to act: once they have all played, it waits on the others.
+  const multi = stillToAct(gd);
+  let turn: Turn = t.turn;
+  let seat: 'you' | 'hotseat' | undefined;
+  if (multi !== undefined) {
+    if (multi.includes(me)) [turn, seat] = ['yours', 'you'];
+    else if (multi.some((id) => seats.includes(id))) [turn, seat] = ['yours', 'hotseat'];
+    else turn = 'waiting';
+  } else if (t.turn === 'yours') seat = 'you';
+  else if (t.turn === 'waiting' && t.active_player !== undefined && seats.includes(t.active_player)) [turn, seat] = ['yours', 'hotseat'];
   return {
     kind: 'turn',
-    turn: hotseat ? 'yours' : t.turn,
-    ...(t.turn === 'yours' ? { seat: 'you' as const } : hotseat ? { seat: 'hotseat' as const } : {}),
+    turn,
+    ...(seat !== undefined ? { seat } : {}),
     ...(t.state_name !== undefined ? { state_name: t.state_name } : {}),
     ...(t.active_player !== undefined ? { active_player: t.active_player } : {}),
   };
@@ -133,7 +143,7 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
       title: 'Wait for your turn',
       description: untrustedDescription(
         'Wait until a Board Game Arena table needs your move: polls the table every few seconds and returns as ' +
-          'soon as it is your turn (or a hot-seat seat\'s, `seat: "hotseat"`, or a state where every player acts), when the game has ended (with the end ' +
+          'soon as it is your turn (or a hot-seat seat\'s, `seat: "hotseat"`, or a state where several players act at once and you or a hot-seat seat still has to), when the game has ended (with the end ' +
           'reason), or at the timeout (default 120 s, max 600 s) with your_turn false — call again to keep ' +
           'waiting. Any game. Pair it with bga_play_recommended to play a whole game of one this MCP advises. ' +
           `${RANKED_WARNING} Read-only.`,
@@ -173,29 +183,5 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
           : 'Not your turn yet: call bga_wait_for_turn again to keep waiting.';
       return bgaResult({ table_id: String(table_id), ...r, next });
     },
-  );
-
-  server.registerTool(
-    'bga_cantstop_play_recommended',
-    {
-      title: "Can't Stop: play the recommended move",
-      description:
-        "Play the advisor's recommended move for whatever Can't Stop decision is pending at a Board Game Arena " +
-        'table: the top-ranked dice pairing (diceChoice), continue or stop as recommended (continueChoice), or ' +
-        'confirming a bust (failConfirm) — the same choice bga_cantstop_advise ranks first, sent like the ' +
-        'hand-picked move tools. The preview names the move and the reason. At a hot-seat table it also plays the ' +
-        'hot-seat seats (from their own point of view, as BGA\'s hot-seat view does). Loop bga_wait_for_turn and ' +
-        'this to play a whole game. REFUSED on ranked tables (and when the ranked flag is unknown): autoplay is only for ' +
-        `friendly / unranked tables. ${RANKED_WARNING} ${GATE}`,
-      annotations: moveAnnotations("Can't Stop: play the recommended move"),
-      _meta: bgaMeta('change', { aliases: ["play my can't stop turn", 'autoplay', 'play for me', 'make the best move'] }),
-      inputSchema: z.object({
-        table_id: tableIdArg,
-        confirmToken: confirmTokenParam,
-      }),
-    },
-    async ({ table_id, confirmToken }, ctx) =>
-      // The shared path (./play.ts): the game module's advisor, sent through the shared gate.
-      playRecommended(client, ctx, { tool: 'bga_cantstop_play_recommended', tableId: table_id, confirmToken, game: 'cantstop' }),
   );
 }

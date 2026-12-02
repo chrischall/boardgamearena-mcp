@@ -13,10 +13,11 @@ import { z } from 'zod';
 import type { BgaClient, QueryValue } from '../client.js';
 import { phpAssoc } from '../client.js';
 import { RANKED_WARNING } from '../view.js';
-import { actionSpec, gameModule } from '../games/modules.js';
+import { actionSpec, gameModule } from '../plugin-host/registry.js';
 import { bgaMeta } from './hints.js';
 import { tableIdArg } from './common.js';
-import { FRAMEWORK_DERIVED, GATE, asRec, gatedMove, moveAnnotations, readGameTable, stateNote, str } from './moves.js';
+import { gatedMove } from './gate.js';
+import { FRAMEWORK_DERIVED, GATE, asRec, moveAnnotations, readGameTable, stateNote, str } from './moves.js';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const RESERVED = new Set(['lock', 'table', 'noerrortracking', 'testuser']);
@@ -44,7 +45,7 @@ export function registerPerformActionTool(server: McpServer, client: BgaClient):
         'the request, whose turn it is, whether the current state lists the action, and whether the table is ' +
         'ranked. For any other game, read the action names and argument keys with bga_game_actions and the ' +
         'values from bga_get_game_state; BGA refuses a wrong move with a message and plays nothing. Prefer the ' +
-        `typed tools where a game has them (bga_cantstop_*, bga_pickomino_*, bga_downforce_*, bga_sechsnimmt_*). ${FRAMEWORK_DERIVED} ` +
+        `typed tools where a game's plugin adds them (bga_get_game_state lists them as game_view.typed_tools). ${FRAMEWORK_DERIVED} ` +
         `${RANKED_WARNING} ${GATE}`,
       annotations: moveAnnotations('Send a game action'),
       _meta: bgaMeta('change', { aliases: ['bga move', 'send game action', 'play move'] }),
