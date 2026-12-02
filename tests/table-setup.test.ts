@@ -86,7 +86,13 @@ describe('bga_find_tables', () => {
   it('lists the open tables of a game by its name', async () => {
     h = await harnessFor(
       routes({
-        [P.list]: ok({ tables: { [String(TABLE_ID)]: tableRecord({ status: 'open', options: { '201': '1' } }) }, tableorder: [] }),
+        [P.list]: ok({
+          tables: {
+            [String(TABLE_ID)]: tableRecord({ status: 'open', options: { '200': '9', '201': '1' } }),
+            '900000002': tableRecord({ id: '900000002', status: 'tournamentopen', players: [] }),
+          },
+          tableorder: [],
+        }),
       }),
     );
     const body = parseToolResult<{ game_id: string; count: number; tables: Array<Record<string, unknown>> }>(
@@ -94,7 +100,8 @@ describe('bga_find_tables', () => {
     );
     expect(body.game_id).toBe('11');
     expect(body.count).toBe(1);
-    expect(body.tables[0]).toMatchObject({ id: String(TABLE_ID), status: 'open', ranked: false });
+    expect(body.tables[0]).toMatchObject({ id: String(TABLE_ID), status: 'open', ranked: false, speed: 'realtime, no time limit (friends only)' });
+    expect((body as Record<string, unknown>).tournament_tables_left_out).toBe(1);
     const q = new URLSearchParams(h.transport.apiCalls.find((c) => c.path.startsWith(P.list))!.path.split('?')[1]);
     expect(Object.fromEntries(q)).toEqual({ status: 'open', games: '11' });
   });
@@ -105,9 +112,12 @@ describe('bga_create_table', () => {
     h = await harnessFor(routes());
     const { first, body } = await confirmed('bga_create_table', { game: 'cantstop', hotseat_players: ['Bob'] });
     expect(first.preview).toMatchObject({ game_id: '11', ranked: false, hotseat_players: ['Bob'], opened_to_others: false });
-    expect(String(first.preview.caveat)).toMatch(/not yet been seen to work live/);
+    // Create was verified live (2026-12-02): no caveat.
+    expect(first.preview.caveat).toBeUndefined();
     expect(writes(h.transport)).toEqual([
       { path: P.create, q: { game: '11', gamemode: 'realtime', forceManual: 'true', is_meeting: 'false' } },
+      // Speed before game mode: option 200 makes it realtime, and changing it resets 201 (live 2026-12-02).
+      { path: P.option, q: { table: NEW_TABLE, id: '200', value: '1' } },
       { path: P.option, q: { table: NEW_TABLE, id: '201', value: '1' } },
       { path: P.invite, q: { table: NEW_TABLE, player: '-1', hotseat: 'Bob' } },
     ]);
@@ -121,9 +131,17 @@ describe('bga_create_table', () => {
     expect(String(first.preview.ranked_note)).toMatch(/RANKED/);
     expect(writes(h.transport).map((w) => [w.path, w.q.value ?? w.q.gamemode ?? ''])).toEqual([
       [P.create, 'async'],
+      [P.option, '15'],
       [P.option, '0'],
       [P.open, ''],
     ]);
+  });
+
+  it('says when the filled hot-seat table has already started, and its speed', async () => {
+    h = await harnessFor(routes({ [P.one]: ok(tableRecord({ id: NEW_TABLE, status: 'asyncplay', options: { '200': '15', '201': '1' } })) }));
+    const { body } = await confirmed('bga_create_table', { game: 'cantstop', mode: 'async', hotseat_players: ['Bob'] });
+    expect(body.speed).toBe('turn-based (option 200 = 15)');
+    expect(String(body.next)).toMatch(/already started/);
   });
 
   it('a later step that fails reports the table it made, so it can be fixed or left', async () => {
@@ -160,6 +178,16 @@ describe('join, start, accept, leave', () => {
     expect(first.preview.table).toMatchObject({ id: String(TABLE_ID), game: 'cantstop', ranked: false });
     expect(writes(h.transport)).toEqual([{ path, q: { table: String(TABLE_ID), ...extra } }]);
     expect(body.status).toBe('sent');
+  });
+
+  it('only join and accept, not yet seen to succeed live, carry the caveat', async () => {
+    h = await harnessFor(routes());
+    const caveat = async (tool: string) =>
+      parseToolResult<Preview>(await h!.harness.callTool(tool, { table_id: TABLE_ID })).preview.caveat;
+    expect(await caveat('bga_join_table')).toMatch(/not yet been seen to succeed live/);
+    expect(await caveat('bga_accept_game_start')).toMatch(/not yet been seen to succeed live/);
+    expect(await caveat('bga_start_table')).toBeUndefined();
+    expect(await caveat('bga_leave_table')).toBeUndefined();
   });
 
   it('leaving a game in play warns that it is abandoning', async () => {
