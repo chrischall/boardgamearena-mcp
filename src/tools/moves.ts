@@ -24,7 +24,7 @@ import {
   writeOrUnknown,
 } from '@chrischall/mcp-utils';
 import type { ServerContext } from '@modelcontextprotocol/server';
-import { BgaApiError, newLockId, type BgaClient, type QueryValue } from '../client.js';
+import { BgaApiError, newLockId, phpAssoc, type BgaClient, type QueryValue } from '../client.js';
 import { gameRefOf, getGamedatas, getTableRecord, isRanked, stateName, tableUrl, turnOf, type GameRef } from '../tables.js';
 
 type Rec = Record<string, unknown>;
@@ -71,6 +71,29 @@ export interface MovePlan {
   ref: GameRef;
   gd: Rec;
   me: string;
+  /**
+   * Whose move this is: `me`, or the active hot-seat seat when one is to play.
+   * A hot-seat seat's move is sent with `testuser=<seat>`, as BGA's client does.
+   */
+  actor: string;
+}
+
+/**
+ * The hot-seat seats of a table: extra players the signed-in user plays from the
+ * same account. BGA names them `_hotseat01`, `_hotseat02`… (regular usernames
+ * cannot start with "_"; the game page also marks them `type: "hotseat"`), and
+ * its client sends each seat's moves with `testuser=<seat id>`.
+ */
+export function hotseatSeats(rec: Rec): string[] {
+  return Object.entries(phpAssoc(rec.players))
+    .filter(([, p]) => /^_hotseat\d*$/.test(str(asRec(p).fullname) ?? ''))
+    .map(([id]) => id);
+}
+
+/** The active hot-seat seat, if the player to move is one of the table's hot-seat seats. */
+export function activeHotseat(rec: Rec, gd: Rec, me: string): string | undefined {
+  const active = str(asRec(gd.gamestate).active_player);
+  return active !== undefined && active !== me && hotseatSeats(rec).includes(active) ? active : undefined;
 }
 
 /**
@@ -88,18 +111,25 @@ export async function readGameTable(
     throw new BgaApiError(`Table ${tableId} is ${ref.game}, not ${game.label}.`, undefined, 'Use bga_get_game_state for other games.');
   }
   const [gd, me] = await Promise.all([getGamedatas(client, ref), client.userId()]);
-  return { rec, ref, gd, me };
+  return { rec, ref, gd, me, actor: activeHotseat(rec, gd, me) ?? me };
 }
 
 /** Refuse when gamedatas says it is clearly someone else's turn (a single other active player). */
 export function refuseIfNotMyTurn(plan: MovePlan, hint: string): void {
-  if (turnOf(plan.gd, plan.me).turn === 'waiting') {
+  if (plan.actor === plan.me && turnOf(plan.gd, plan.me).turn === 'waiting') {
     throw new McpToolError(`It is not your turn at table ${plan.ref.tableId}.`, { hint });
   }
 }
 
 /** The state name and whose turn, for a preview (no player names: those are player-written). */
 export function stateNote(plan: MovePlan): Rec {
+  if (plan.actor !== plan.me) {
+    return {
+      state: stateName(plan.gd) ?? 'unknown',
+      turn: 'yours',
+      seat: `hot-seat player ${plan.actor} (played from your account, as BGA's hot-seat view does)`,
+    };
+  }
   return { state: stateName(plan.gd) ?? 'unknown', turn: turnOf(plan.gd, plan.me).turn };
 }
 
@@ -126,10 +156,12 @@ export async function gatedMove(
   ctx: ServerContext,
   o: GatedMove,
 ): Promise<NonNullable<Awaited<ReturnType<typeof confirmWrite>>>> {
-  const { rec, ref, gd, me } = o.plan;
+  const { rec, ref, gd, me, actor } = o.plan;
   const ranked = isRanked(rec);
   const path = `/${ref.gameserver}/${ref.game}/${ref.game}/${o.action}.html`;
-  const boundQuery = { ...o.gameArgs, table: ref.tableId, noerrortracking: true };
+  // A hot-seat seat's move goes out as that seat (testuser), as BGA's hot-seat view sends it.
+  const seat = actor !== me ? { testuser: actor } : {};
+  const boundQuery = { ...o.gameArgs, ...seat, table: ref.tableId, noerrortracking: true };
   const moveNbr = str(asRec(gd.notifications).move_nbr);
   const url = tableUrl(rec);
   const gate = await confirmWrite(ctx, {
@@ -155,7 +187,7 @@ export async function gatedMove(
   });
   if (gate) return gate;
   const sent = await writeOrUnknown(
-    () => client.bgaAction(path, { ...o.gameArgs, lock: newLockId(), table: ref.tableId, noerrortracking: true }),
+    () => client.bgaAction(path, { ...o.gameArgs, ...seat, lock: newLockId(), table: ref.tableId, noerrortracking: true }),
     (err) =>
       minifiedResult({
         status: 'unknown',

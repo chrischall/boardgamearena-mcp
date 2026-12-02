@@ -18,7 +18,7 @@ import { tableIdArg } from './common.js';
 import { FRAMEWORK_DERIVED, GATE, asRec, gatedMove, moveAnnotations, readGameTable, stateNote, str } from './moves.js';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
-const RESERVED = new Set(['lock', 'table', 'noerrortracking']);
+const RESERVED = new Set(['lock', 'table', 'noerrortracking', 'testuser']);
 
 const scalar = z.union([z.string().max(500), z.number(), z.boolean()]);
 
@@ -57,7 +57,7 @@ export function registerPerformActionTool(server: McpServer, client: BgaClient):
             z.union([scalar, z.array(scalar).max(50)]),
           )
           .default({})
-          .describe('The action\'s arguments (lock, table and noerrortracking are added by the tool).'),
+          .describe('The action\'s arguments (lock, table, noerrortracking and, for a hot-seat seat, testuser are added by the tool).'),
         confirmToken: confirmTokenParam,
       }),
     },
