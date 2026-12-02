@@ -33,12 +33,24 @@ generic reads and a generic action tool.
 - **Can't Stop heights count DOWN.** Steps climbed = column length − height, and
   height 0 means the column is won. This was verified against
   docs/recon/cantstop-history.json. Don't "fix" it to count up.
-- **Moves are framework-derived, not live-verified.** Each move is a GET
-  `…/<action>.html?<args>&lock=<uuid>&table=<id>&noerrortracking=true`, with the
-  shape taken from BGA's `ly_studio.js` and the game bundles. `MOVE_CAVEAT` and
-  `FRAMEWORK_DERIVED` say so. Remove them only after a live move has been seen
-  to work, and update docs/BGA-API.md at the same time. Pickomino's `lastop` is
-  an explicit argument because its location in gamedatas is unknown.
+- **Move format: live-verified; per-game actions: only where seen.** Each move
+  is a GET `…/<action>.html?<args>&lock=<uuid>&table=<id>&noerrortracking=true`
+  (plus `testuser=<seat>` for a hot-seat seat). A whole Can't Stop game
+  (2026-12-01, 130 moves) verified the format and `actDiceChoice` /
+  `actContinueChoice`; those moves pass `verified: true` to `gatedMove`, which
+  drops `MOVE_CAVEAT`. `actFailConfirm`, Pickomino, Downforce and
+  `bga_perform_action` are still unseen and keep `MOVE_CAVEAT` /
+  `FRAMEWORK_DERIVED`. Mark an action verified only after seeing it work live,
+  and update docs/BGA-API.md at the same time.
+- **Ranked = game option 201, not `unranked`.** Option 201 is "Game mode":
+  0 Normal, 1 Friendly, 2 Arena. A Friendly table still had `unranked: "0"`.
+  The table list sends options flat (`"1"`); the single-table read sends
+  `{name, values, value}`. `isRanked` reads both, then falls back to `unranked`.
+- **Hot seat.** Extra seats a user plays from their own account are named
+  `_hotseat01`… in the table record; BGA's client sends their moves with
+  `testuser=<seat id>`. `bga_cantstop_play_recommended` and `bga_wait_for_turn`
+  treat a hot-seat seat's turn as the user's.
+- **Unknown gamedatas.** Pickomino's `lastop` is an explicit argument because its location in gamedatas is unknown.
   Downforce and Pickomino gamedatas field names are not captured, so pass raw
   data through and never invent field names.
 - **Every move is `confirmWrite`-gated** (src/tools/moves.ts `gatedMove`). The

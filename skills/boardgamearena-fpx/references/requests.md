@@ -2,8 +2,9 @@
 
 All reads were verified live on 2026-12-01 through the signed-in tab (fixtures:
 `docs/recon/cantstop-gamedatas.json`, `docs/recon/cantstop-history.json` in the
-boardgamearena-mcp repo). Moves are **framework-derived** and not yet sent live — see
-the end. Paths are relative to `https://boardgamearena.com/`; the `bga_*` functions
+boardgamearena-mcp repo). Moves: the request format and Can't Stop's dice / continue actions are
+**live-verified** (a whole game, 2026-12-01); the other actions come from
+client code only — see the end. Paths are relative to `https://boardgamearena.com/`; the `bga_*` functions
 are in `scripts/bga.sh`.
 
 ## Session: request token and user id
@@ -129,7 +130,7 @@ bga_history 812345678 | jq '.data.data | length'          # moves so far
 Nested-object args (e.g. `${change_preferences}`) stay as placeholders. `time` is
 Unix seconds (UTC). `bga_history <id> <from>` starts at a later move.
 
-## Moves — framework-derived, NOT yet sent live
+## Moves
 
 From BGA's framework client (`ly_studio.js`) and each game's bundle
 (`https://x.boardgamearena.net/data/themereleases/current/games/<game>/<version>/<game>.js`):
@@ -137,8 +138,11 @@ From BGA's framework client (`ly_studio.js`) and each game's bundle
 `GET <gameserver>/<game>/<game>/<action>.html?<args>&lock=<uuid v4>&table=<id>&noerrortracking=true`
 with the token headers. Booleans are `true` / `false`; an array argument is repeated
 as `key[]=…`. `bga_move` builds exactly this, previews it (nothing sent), and with
-`--send` sends it once. Make the first live move at an unranked / friendly table and
-check the game page.
+`--send` sends it once. A hot-seat seat's move adds `testuser=<seat id>` (BGA's hot-seat
+view does). **Live-verified 2026-12-01** (a whole Can't Stop hot-seat game): this format,
+`actDiceChoice` and `actContinueChoice`; a success answers `{"status":1}`. Every other
+action below is from client code only: make its first live use at an unranked /
+friendly table and check the game page.
 
 ```sh
 bga_move 812345678 actContinueChoice continue=false | jq .      # preview: ranked, state, action_listed, request

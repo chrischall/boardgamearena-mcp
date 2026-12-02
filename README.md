@@ -86,9 +86,11 @@ tool refuses when it is clearly someone else's turn. If a move gets no answer fr
 the result's status is `unknown`: the move may have been played. Re-read the table with
 `bga_get_game_state` before you try again.
 
-**Move shapes are not yet live-verified.** The request shape comes from BGA's own web
-client and each game's client code, not from a captured move. So make your first move
-with each tool at a friendly / unranked table, then check the game page.
+**Which moves are live-verified.** The request format was verified live on 2026-12-01
+by a whole Can't Stop game, played by `bga_cantstop_play_recommended` (130 moves:
+dice choices and continue / stop). Confirming a bust, and every Pickomino, Downforce
+and generic action, still come only from each game's client code: make your first one
+at a friendly / unranked table, then check the game page.
 Pickomino's moves take a `lastop` argument, the id of the last operation BGA's client
 processed. Where BGA exposes it is not verified yet, so the tools take it explicitly.
 
