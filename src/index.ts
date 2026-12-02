@@ -15,6 +15,7 @@ import { BgaClient } from './client.js';
 import { DEFAULT_PORT, FetchproxyTransport } from './transport-fetchproxy.js';
 import { registerHealthcheckTools } from './tools/healthcheck.js';
 import { registerTableTools } from './tools/tables.js';
+import { registerCantStopTools } from './tools/cantstop.js';
 import { VERSION } from './version.js';
 
 const port = readPortEnv('BGA_WS_PORT', DEFAULT_PORT);
@@ -26,7 +27,11 @@ await runMcp({
   name: 'boardgamearena-mcp',
   version: VERSION,
   deps: client,
-  tools: [(server) => registerHealthcheckTools(server, client), (server) => registerTableTools(server, client)],
+  tools: [
+    (server) => registerHealthcheckTools(server, client),
+    (server) => registerTableTools(server, client),
+    (server) => registerCantStopTools(server, client),
+  ],
   banner:
     `[boardgamearena-mcp] v${VERSION} — fetchproxy bridge on 127.0.0.1:${port}. Install ContextMint Bridge ` +
     '(https://github.com/nullnet-app/contextmint-bridge) and sign in to https://boardgamearena.com in that ' +

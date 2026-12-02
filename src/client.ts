@@ -16,7 +16,7 @@
 // arrive as an array — see {@link phpAssoc}.
 
 import { randomUUID } from 'node:crypto';
-import { McpToolError, truncateErrorMessage } from '@chrischall/mcp-utils';
+import { McpToolError, WriteOutcomeUnknownError, isTimeoutError, truncateErrorMessage } from '@chrischall/mcp-utils';
 import type { BgaTransport, BridgeProbeResult, BridgeStatus, FetchResult } from './transport.js';
 
 export const ORIGIN = 'https://boardgamearena.com';
@@ -150,24 +150,48 @@ export class BgaClient {
    * `[]` comes back as `{}`.
    */
   async bgaGet<T = unknown>(path: string, query?: Record<string, QueryValue>): Promise<T> {
+    return this.request<T>(path, query, false);
+  }
+
+  /**
+   * Send a game action (a move). BGA's game actions are GETs too, so this is
+   * {@link bgaGet} with write-outcome semantics: a refusal envelope or a 4xx is
+   * a plain error (nothing happened), but a 5xx or a bridge timeout AFTER the
+   * request went out is a {@link WriteOutcomeUnknownError} — the move may have
+   * been played, so it must be checked, never blindly re-sent. A stale token
+   * (refused before acting) is still re-read and retried once.
+   */
+  async bgaAction<T = unknown>(path: string, query?: Record<string, QueryValue>): Promise<T> {
+    return this.request<T>(path, query, true);
+  }
+
+  private async request<T>(path: string, query: Record<string, QueryValue> | undefined, action: boolean): Promise<T> {
     if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('//')) {
       throw new BgaApiError(`BGA paths must be relative to ${ORIGIN}: ${JSON.stringify(path)}`);
     }
     const full = withQuery(`/${path.replace(/^\/+/, '')}`, query);
+    const bare = full.split('?')[0]!;
     for (let attempt = 1; ; attempt++) {
       const { token } = await this.ensureSession();
-      const res = await this.transport.fetch({
-        path: full,
-        method: 'GET',
-        headers: { 'X-Request-Token': token, 'X-Requested-With': 'XMLHttpRequest' },
-      });
+      let res: FetchResult;
+      try {
+        res = await this.transport.fetch({
+          path: full,
+          method: 'GET',
+          headers: { 'X-Request-Token': token, 'X-Requested-With': 'XMLHttpRequest' },
+        });
+      } catch (e) {
+        if (action && isTimeoutError(e)) throw unknownOutcome(bare, e);
+        throw e;
+      }
+      if (action && res.status >= 500) throw unknownOutcome(bare, new BgaApiError(`HTTP ${res.status}`, res.status));
       try {
         return normalizeData(this.unwrap(full, res)) as T;
       } catch (e) {
         if (!(e instanceof AuthLooking)) throw e;
         this.session = undefined;
         if (attempt === 1) continue;
-        throw new BgaSessionError(`GET ${full.split('?')[0]} still ${e.message} with a fresh request token`);
+        throw new BgaSessionError(`GET ${bare} still ${e.message} with a fresh request token`);
       }
     }
   }
@@ -220,6 +244,16 @@ export class BgaClient {
     }
     return this.sessionInFlight;
   }
+}
+
+/** A game action that was sent but got no usable answer: it may have been played. */
+function unknownOutcome(bare: string, cause: unknown): WriteOutcomeUnknownError {
+  return new WriteOutcomeUnknownError('Board Game Arena', 'GET', {
+    cause,
+    hint:
+      `The move (${bare}) may have been played. Re-read the table (bga_get_game_state) before trying again; ` +
+      'do not resend blindly.',
+  });
 }
 
 /** `data.tables` may be PHP's `[]` for "no tables" — make it the map it stands for. */

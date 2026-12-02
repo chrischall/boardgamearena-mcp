@@ -23,6 +23,22 @@ when a table is ranked.
   game's own fields under `game_data`. `bga_get_table` for the table record;
   `bga_get_history` for the game log as text (`last` = newest N moves).
 
+## Can't Stop
+
+- `bga_cantstop_advise {table_id, dice?}` — the board per column (steps climbed,
+  neutral climbers, opponents, who won it), the exact chance the next roll busts
+  (all 1296 rolls), and for the current state: the dice choices ranked best
+  first (diceChoice), continue or stop with the one-roll expectation and the
+  rule of 28 (continueChoice), or that the roll is a bust (failConfirm).
+  `dice` ranks a what-if roll.
+- Moves, each confirm-gated (preview, then repeat with `confirmToken`), on your
+  turn and in the matching state only: `bga_cantstop_choose_dice {combo_id,
+  combo_side}`, `bga_cantstop_continue {choice: "continue"|"stop"}`,
+  `bga_cantstop_confirm_bust`. The preview says whether the table is ranked.
+  The move request shape comes from BGA's web client and had not been sent live
+  when written — make the first move at an unranked table and check the page.
+  An `unknown` status means the move may have been played: re-read, don't resend.
+
 ## In context groups
 
 All tools are in the `work` group. The canonical read is `bga_list_tables`

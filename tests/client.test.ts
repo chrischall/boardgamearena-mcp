@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WriteOutcomeUnknownError } from '@chrischall/mcp-utils';
 import {
   BgaApiError,
   BgaSessionError,
@@ -176,6 +177,66 @@ describe('BgaClient.bgaGet', () => {
     await expect(client.bgaGet('https://example.com/x')).rejects.toThrow(/relative/);
     await expect(client.bgaGet('//example.com/x')).rejects.toThrow(/relative/);
     expect(transport.calls).toHaveLength(0);
+  });
+});
+
+describe('BgaClient.bgaAction (a game move)', () => {
+  const ACT = '/1/cantstop/cantstop/actContinueChoice.html';
+
+  it('sends a GET with the token headers and returns the envelope data', async () => {
+    const { client, transport } = makeClient({ [ACT]: ok({ done: 1 }) });
+    await expect(client.bgaAction(ACT, { continue: true, table: 5 })).resolves.toEqual({ done: 1 });
+    expect(transport.apiCalls).toEqual([
+      {
+        path: `${ACT}?continue=true&table=5`,
+        method: 'GET',
+        headers: { 'X-Request-Token': TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
+      },
+    ]);
+  });
+
+  it('a refusal envelope is a plain error (nothing happened), not an unknown outcome', async () => {
+    const { client } = makeClient({ [ACT]: { status: '0', error: 'This move is not possible' } });
+    const err = await client.bgaAction(ACT, {}).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BgaApiError);
+    expect(err).not.toBeInstanceOf(WriteOutcomeUnknownError);
+    expect(String((err as Error).message)).toContain('This move is not possible');
+  });
+
+  it('a 5xx after the move was sent is an UNKNOWN outcome, never retried', async () => {
+    const { client, transport } = makeClient({ [ACT]: { status: 502, body: 'bad gateway' } });
+    const err = await client.bgaAction(ACT, {}).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WriteOutcomeUnknownError);
+    expect(transport.apiCalls).toHaveLength(1);
+  });
+
+  it('a transport timeout after sending is an UNKNOWN outcome; any other transport failure is rethrown', async () => {
+    const timeout = Object.assign(new Error('bridge timed out'), { name: 'FetchproxyTimeoutError' });
+    const { client, transport } = makeClient({
+      [ACT]: () => {
+        throw timeout;
+      },
+    });
+    const err = await client.bgaAction(ACT, {}).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WriteOutcomeUnknownError);
+    expect(transport.apiCalls).toHaveLength(1);
+
+    const boom = new Error('bridge not paired');
+    const other = makeClient({
+      [ACT]: () => {
+        throw boom;
+      },
+    });
+    await expect(other.client.bgaAction(ACT, {})).rejects.toBe(boom);
+  });
+
+  it('a stale token (refused before acting) is re-read and the move retried once', async () => {
+    let n = 0;
+    const { client, transport } = makeClient({
+      [ACT]: () => (++n === 1 ? { status: '0', error: 'Invalid request token' } : ok({ done: 1 })),
+    });
+    await expect(client.bgaAction(ACT, {})).resolves.toEqual({ done: 1 });
+    expect(transport.apiCalls).toHaveLength(2);
   });
 });
 

@@ -65,6 +65,22 @@
     {
       "name": "bga_get_history",
       "description": "Read a table's move history (game log) as text"
+    },
+    {
+      "name": "bga_cantstop_advise",
+      "description": "Can't Stop advice: exact bust odds, ranked dice choices and continue-or-stop (study or unranked play)"
+    },
+    {
+      "name": "bga_cantstop_choose_dice",
+      "description": "Play a Can't Stop dice choice (confirm-gated; the preview says whether the table is ranked)"
+    },
+    {
+      "name": "bga_cantstop_continue",
+      "description": "Roll again or stop in Can't Stop (confirm-gated; the preview shows the bust odds and ranked status)"
+    },
+    {
+      "name": "bga_cantstop_confirm_bust",
+      "description": "Confirm a Can't Stop bust (confirm-gated; the preview says whether the table is ranked)"
     }
   ]
 }

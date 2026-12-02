@@ -3,6 +3,7 @@ import { BgaClient } from '../src/client.js';
 import type { BgaTransport, BridgeProbeResult, BridgeStatus, FetchInit, FetchResult } from '../src/transport.js';
 import { registerHealthcheckTools } from '../src/tools/healthcheck.js';
 import { registerTableTools } from '../src/tools/tables.js';
+import { registerCantStopTools } from '../src/tools/cantstop.js';
 
 /** Synthetic values only — never a real token or account id. */
 export const TOKEN = 'SynthTok0123456';
@@ -66,7 +67,7 @@ export function makeClient(routes: Record<string, unknown> = {}) {
   return { transport, client };
 }
 
-export const ALL_REGISTRARS = [registerHealthcheckTools, registerTableTools];
+export const ALL_REGISTRARS = [registerHealthcheckTools, registerTableTools, registerCantStopTools];
 
 export async function harnessFor(routes: Record<string, unknown> = {}) {
   const { transport, client } = makeClient(routes);
