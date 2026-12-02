@@ -164,12 +164,17 @@ generic reads and a generic action tool.
 - **Generic play.** `bga_game_actions` reads the game's public client code from
   `x.boardgamearena.net/data/themereleases/current/games/<game>/<version>/`
   (`modules/js/Game.js` for ES-module games, else `<game>.js`); the version comes
-  from the game page `/<gameserver>/<game>?table=<id>` (through the bridge).
+  from the game page `/<gameserver>/<game>?table=<id>` (through the bridge), remembered
+  per table for 5 minutes.
   `bga_game_rules` reads `gamelist/gameDetails.html?game=` (answers `{status,
   results}`, not `data`) and the wiki's `Gamehelp<game>` / `Tips <game>` from
   `en.doc.boardgamearena.com/api.php` (direct). Both direct fetches go through
   the client's injectable `codeFetch` and are pinned to those URL shapes; tests
-  stub them with `stubCode` (tests/helpers.ts). Wiki text is untrusted.
+  stub them with `stubCode` (tests/helpers.ts). Wiki text is untrusted (and
+  adversarial input must stay linear in `src/wiki.ts`: no nested/overlapping quantifiers).
+  A failed wiki read gives `rules_unavailable` / `tips_unavailable` beside BGA's own
+  details and is not cached. The brief `bga_get_game_state` swaps `game_data` over 20,000
+  chars for `game_data_outline` (as `bga_game_data` caps).
   `bga_game_data` (src/tools/game-data.ts) exposes the whole gamedatas as the
   seat to act: an outline (`outline` in src/game-data.ts: named-field records
   stay expanded, id-keyed maps and lists show size + one entry's shape) or a

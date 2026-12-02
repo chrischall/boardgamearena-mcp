@@ -178,9 +178,14 @@ it started). Accept was only seen **refused** (no start pending), so its preview
   &format=json&formatversion=2&redirects=1&prop=wikitext&page=<title>` with
   `Gamehelp<game>` (the rules summary the game panel shows) or `Tips <game>` (strategy;
   only some games). A missing page answers 200 with `{error: {code: "missingtitle"}}`.
+  When a wiki read fails (unreachable, HTTP 5xx), `bga_game_rules` still returns the
+  gameDetails fields with `rules_unavailable` / `tips_unavailable` (the reason) and does
+  not cache that answer. Wikitext is player-written: `src/wiki.ts` parses headings by
+  counting `=` and keeps its inline regexes linear, so a crafted line cannot stall it.
 - **Client code** (public): the game page `/<gameserver>/<game>?table=<id>` names
   `themereleases/current/games/<game>/<version>/`; the code is `<game>.js` or, for
-  ES-module games, `modules/js/Game.js`. Games send actions through `ajaxcall` on
+  ES-module games, `modules/js/Game.js`. The version and file list are remembered per
+  table for 5 minutes (the page is large), the code per game version. Games send actions through `ajaxcall` on
   `"<action>.html"`, `bgaPerformAction`, or `this.bga.actions.performAction` (the newer
   framework call; it is `ajaxcall` underneath, same wire format). List values are often
   `JSON.stringify`-ed (sent as one JSON string). `bga_game_actions` finds the calls by

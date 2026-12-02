@@ -22,15 +22,18 @@ function flattenTemplates(s: string): string {
   return s;
 }
 
+// Every repeated class below also stops at the character its pattern opens with (`[`, `<`): a scan
+// from one opener then never runs through the next, so a line of thousands of unclosed openers
+// stays linear instead of quadratic (the wiki is player-written).
 function inline(s: string): string {
   return s
-    .replace(/\[\[(?:File|Image):[^\]]*\]\]/gi, '')
-    .replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g, '$1')
-    .replace(/\[\[([^\]]*)\]\]/g, '$1')
-    .replace(/\[(?:https?:)?\/\/[^\s\]]+ ([^\]]*)\]/g, '$1')
+    .replace(/\[\[(?:File|Image):[^[\]]*\]\]/gi, '')
+    .replace(/\[\[[^[\]|]*\|([^[\]]*)\]\]/g, '$1')
+    .replace(/\[\[([^[\]]*)\]\]/g, '$1')
+    .replace(/\[(?:https?:)?\/\/[^\s[\]]+ ([^[\]]*)\]/g, '$1')
     .replace(/'{2,}/g, '')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/?[a-z][^>]*>/gi, '')
+    .replace(/<\/?[a-z][^<>]*>/gi, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -43,11 +46,29 @@ function tableCells(line: string): string {
     .slice(1)
     .split(/\|\||!!/)
     .map((c) => {
-      const m = /^[^|]*=[^|]*\|(.*)$/.exec(c);
-      return inline(m ? m[1]! : c).trim();
+      // An `attr="…" |` prefix: an `=` before the cell's first `|` (found without a backtracking regex).
+      const bar = c.indexOf('|');
+      return inline(bar >= 0 && c.slice(0, bar).includes('=') ? c.slice(bar + 1) : c).trim();
     })
     .filter((c) => c.length > 0)
     .join(' | ');
+}
+
+/**
+ * A heading line (`== Title ==`, levels 1-6) as `{level, title}`, parsed by counting `=` rather
+ * than with a regex: overlapping `\s*` quantifiers made `==` + many spaces take minutes. The level
+ * is the shorter run of `=` at either end, capped at 6, and both runs may not overlap; a level-1
+ * heading is any other line that starts and ends with `=`.
+ */
+function heading(line: string): { level: number; title: string } | undefined {
+  if (line.length < 2 || line[0] !== '=' || line[line.length - 1] !== '=') return undefined;
+  let lead = 0;
+  while (lead < line.length && line[lead] === '=') lead++;
+  let trail = 0;
+  while (trail < line.length && line[line.length - 1 - trail] === '=') trail++;
+  const level = Math.min(lead, trail, 6, Math.floor(line.length / 2));
+  if (level >= 2) return { level, title: line.slice(level, line.length - level).trim() };
+  return { level: 1, title: line.slice(1, -1).trim() };
 }
 
 export function wikiToText(wikitext: string): { text: string; sections: WikiSection[] } {
@@ -55,17 +76,11 @@ export function wikiToText(wikitext: string): { text: string; sections: WikiSect
   const out: string[] = [];
   for (const raw of flattenTemplates(wikitext).split('\n')) {
     const line = raw.trimEnd();
-    const h = /^(={2,6})\s*(.*?)\s*\1\s*$/.exec(line);
+    const h = heading(line);
     if (h) {
-      const title = inline(h[2]!).trim();
-      sections.push({ title, level: h[1]!.length });
-      out.push(`${'#'.repeat(h[1]!.length)} ${title}`);
-      continue;
-    }
-    if (/^=\s*(.*?)\s*=$/.test(line)) {
-      const title = inline(line.replace(/^=\s*|\s*=$/g, '')).trim();
-      sections.push({ title, level: 1 });
-      out.push(`# ${title}`);
+      const title = inline(h.title).trim();
+      sections.push({ title, level: h.level });
+      out.push(`${'#'.repeat(h.level)} ${title}`);
       continue;
     }
     if (/^\{\|/.test(line) || /^\|\}/.test(line) || /^\|-/.test(line)) continue;

@@ -15,6 +15,7 @@
 // `game_data`).
 
 import { BgaApiError, ORIGIN, phpAssoc, type BgaClient } from './client.js';
+import { outline } from './game-data.js';
 
 type Rec = Record<string, unknown>;
 
@@ -250,6 +251,12 @@ function renderPrompt(t: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+/**
+ * Largest game_data (JSON chars) the brief state view returns whole, the same cap as bga_game_data:
+ * past it, the view carries an outline and the model reads the part it needs by path.
+ */
+export const GAME_DATA_MAX_CHARS = 20_000;
+
 /** The framework-level keys of gamedatas; everything else is the game's own. */
 const FRAMEWORK_KEYS = new Set(['players', 'playerorder', 'gamestate', 'gamestates', 'notifications']);
 
@@ -283,6 +290,17 @@ export function summarizeState(gd: Rec, rec: Rec, me: string | undefined, seat?:
     };
   });
   const gameData = Object.fromEntries(Object.entries(gd).filter(([k]) => !FRAMEWORK_KEYS.has(k)));
+  const gameDataSize = JSON.stringify(gameData).length;
+  const gameDataView =
+    gameDataSize > GAME_DATA_MAX_CHARS
+      ? {
+          game_data_outline: outline(gameData, 2),
+          game_data_note:
+            `The game's own data is ${gameDataSize} chars, too big to return here: this is its outline (field ` +
+            'names, sizes, the shape of one entry). Read a part with bga_game_data {table_id, path} (e.g. ' +
+            '"cards.12"), or everything with view "full".',
+        }
+      : { game_data: gameData };
   const url = tableUrl(rec);
   return {
     table_id: str(rec.id),
@@ -306,7 +324,7 @@ export function summarizeState(gd: Rec, rec: Rec, me: string | undefined, seat?:
     players,
     playerorder: gd.playerorder,
     move_nbr: asRec(gd.notifications).move_nbr,
-    game_data: gameData,
+    ...gameDataView,
   };
 }
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseToolResult } from '@chrischall/mcp-utils/test';
 import { harnessFor, ok } from './helpers.js';
 import { TABLE_ID, frameworkGamedatas, tableRecord } from './fixtures.js';
@@ -124,6 +124,36 @@ describe('bga_game_actions', () => {
     await h.harness.callTool('bga_game_actions', { table_id: TABLE_ID, action: 'actReact' });
     expect(h.codeAsked.length).toBe(after);
     expect(h.codeAsked.every((u) => u.startsWith('https://x.boardgamearena.net/'))).toBe(true);
+  });
+
+  it('the game page is read once per table for 5 minutes, by bga_game_actions and bga_search_game_code alike', async () => {
+    let now = 1_800_000_000_000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      h = await harnessFor(routes(), { [`${BASE}modules/js/Game.js`]: CODE });
+      const pageReads = () => h!.transport.calls.filter((c) => c.path.split('?')[0] === PAGE_PATH).length;
+      await h.harness.callTool('bga_game_actions', { table_id: TABLE_ID });
+      expect(pageReads()).toBe(1);
+      const code = h.codeAsked.length;
+      await h.harness.callTool('bga_game_actions', { table_id: TABLE_ID, action: 'actReact' });
+      await h.harness.callTool('bga_search_game_code', { table_id: TABLE_ID, query: 'actPlan' });
+      expect(pageReads()).toBe(1);
+      expect(h.codeAsked.length).toBe(code);
+      // After 5 minutes the page is read again (a new release may have changed the version).
+      now += 5 * 60_000 + 1;
+      const res = await h.harness.callTool('bga_search_game_code', { table_id: TABLE_ID, query: 'actPlan' });
+      expect(res.isError).toBeFalsy();
+      expect(pageReads()).toBe(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('a page that names no code version is not remembered: the next call reads the page again', async () => {
+    h = await harnessFor({ ...routes(), [PAGE_PATH]: { status: 200, body: '<html>maintenance</html>' } });
+    await h.harness.callTool('bga_game_actions', { table_id: TABLE_ID });
+    await h.harness.callTool('bga_game_actions', { table_id: TABLE_ID });
+    expect(h.transport.calls.filter((c) => c.path.split('?')[0] === PAGE_PATH)).toHaveLength(2);
   });
 
   it('a page that names no code version is an error with a hint', async () => {

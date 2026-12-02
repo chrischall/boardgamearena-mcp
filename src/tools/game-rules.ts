@@ -92,22 +92,40 @@ function cut(text: string, max: number): { text: string; truncated?: true } {
 }
 
 export function registerGameRulesTool(server: McpServer, client: BgaClient): void {
-  const cache = new Map<string, { details: Record<string, unknown>; rules?: Page; tips?: Page }>();
+  const cache = new Map<
+    string,
+    { details: Record<string, unknown>; rules?: Page; tips?: Page; rulesUnavailable?: string; tipsUnavailable?: string }
+  >();
+
+  /** A wiki page's text, or why it could not be read: a wiki outage must not cost BGA's own details. */
+  const readWiki = (title: string): Promise<{ text?: string; failed?: string }> =>
+    client.wikiPage(title).then(
+      (text) => ({ text }),
+      (e: unknown) => ({ failed: `The BGA wiki could not be read: ${e instanceof Error ? e.message : String(e)}` }),
+    );
 
   const load = async (game: string) => {
     const hit = cache.get(game);
     if (hit) return hit;
     const [details, rulesWiki, tipsWiki] = await Promise.all([
       client.bgaGet<Record<string, unknown>>('/gamelist/gamelist/gameDetails.html', { game }),
-      client.wikiPage(`Gamehelp${game}`),
-      client.wikiPage(`Tips ${game}`),
+      readWiki(`Gamehelp${game}`),
+      readWiki(`Tips ${game}`),
     ]);
     const page = (title: string, wikitext: string | undefined): Page | undefined => {
       if (wikitext === undefined) return undefined;
       const { text, sections } = wikiToText(wikitext);
       return { source: WIKI_PAGE + encodeURIComponent(title.replace(/ /g, '_')), sections, text };
     };
-    const entry = { details: asRec(details), rules: page(`Gamehelp${game}`, rulesWiki), tips: page(`Tips ${game}`, tipsWiki) };
+    const entry = {
+      details: asRec(details),
+      rules: page(`Gamehelp${game}`, rulesWiki.text),
+      tips: page(`Tips ${game}`, tipsWiki.text),
+      ...(rulesWiki.failed ? { rulesUnavailable: rulesWiki.failed } : {}),
+      ...(tipsWiki.failed ? { tipsUnavailable: tipsWiki.failed } : {}),
+    };
+    // A failed wiki read is not cached: the next call tries the wiki again.
+    if (rulesWiki.failed || tipsWiki.failed) return entry;
     if (cache.size >= 16) cache.delete(cache.keys().next().value!);
     cache.set(game, entry);
     return entry;
@@ -144,7 +162,7 @@ export function registerGameRulesTool(server: McpServer, client: BgaClient): voi
       if (!name || !GAME.test(name)) {
         throw new McpToolError('Give a table_id or a game name.', { hint: 'e.g. {"game": "heat"}, or a table id from bga_list_tables.' });
       }
-      const { details, rules, tips } = await load(name);
+      const { details, rules, tips, rulesUnavailable, tipsUnavailable } = await load(name);
       const max = max_chars ?? 20_000;
       const meta = Object.fromEntries(
         Object.values(phpAssoc(details.metadata))
@@ -185,7 +203,9 @@ export function registerGameRulesTool(server: McpServer, client: BgaClient): voi
         ...(Array.isArray(details.players) ? { players: details.players, suggested_players: details.suggest_player_number } : {}),
         ...(rec ? { table_options: tableOptions(rec) } : {}),
         rules: view(rules),
+        ...(rulesUnavailable ? { rules_unavailable: rulesUnavailable } : {}),
         tips: view(tips),
+        ...(tipsUnavailable ? { tips_unavailable: tipsUnavailable } : {}),
         rulebooks: topLinks(details.links, 'rules', 5),
         videos: topLinks(details.links, 'video', 3),
         caveat:
