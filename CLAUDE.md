@@ -38,9 +38,10 @@ generic reads and a generic action tool.
   (plus `testuser=<seat>` for a hot-seat seat). A whole Can't Stop game
   (2026-12-01, 130 moves) verified the format and `actDiceChoice` /
   `actContinueChoice`; those moves pass `verified: true` to `gatedMove`, which
-  drops `MOVE_CAVEAT`. `actFailConfirm`, Pickomino, Downforce and
-  `bga_perform_action` are still unseen and keep `MOVE_CAVEAT` /
-  `FRAMEWORK_DERIVED`. Mark an action verified only after seeing it work live,
+  drops `MOVE_CAVEAT`. A whole Pickomino hot-seat game verified `RollDice`,
+  `getadie` and `getatile` (grill and steal). `actFailConfirm`, Pickomino's
+  `failedAttempt`, Downforce and `bga_perform_action` are still unseen and keep
+  `MOVE_CAVEAT` / `FRAMEWORK_DERIVED`. Mark an action verified only after seeing it work live,
   and update docs/BGA-API.md at the same time.
 - **Ranked = game option 201, not `unranked`.** Option 201 is "Game mode":
   0 Normal, 1 Friendly, 2 Arena. A Friendly table still had `unranked: "0"`.
@@ -50,9 +51,14 @@ generic reads and a generic action tool.
   `_hotseat01`… in the table record; BGA's client sends their moves with
   `testuser=<seat id>`. `bga_cantstop_play_recommended` and `bga_wait_for_turn`
   treat a hot-seat seat's turn as the user's.
-- **Unknown gamedatas.** Pickomino's `lastop` is an explicit argument because its location in gamedatas is unknown.
-  Downforce and Pickomino gamedatas field names are not captured, so pass raw
-  data through and never invent field names.
+- **Pickomino has no board in gamedatas, only an op log** (`op`: `{op_id,
+  op_op, op_args}`), which its client replays. `src/games/pickomino-state.ts`
+  rebuilds the position from it; the op formats are documented there and the
+  live capture is `docs/recon/pickomino-ops.json`. `lastop` = the highest op_id.
+  A bust ends the turn server-side (`FAILED`): no `failedAttempt` is sent, and
+  a reader that tracks its own moves instead of the ops drifts.
+- **Downforce gamedatas are not captured**, so pass raw data through and never
+  invent field names.
 - **Every move is `confirmWrite`-gated** (src/tools/moves.ts `gatedMove`). The
   token binds the request without `lock`, plus the user, the table and
   `notifications.move_nbr`. A 5xx or timeout after sending is

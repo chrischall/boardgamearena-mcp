@@ -94,7 +94,19 @@ Game client bundles:
   column 8 it is 10.
 - `required_column_count` (3) is the number of columns needed to win.
 
-### Downforce and Pickomino
+### Pickomino
+
+Verified live 2026-12-01 (`docs/recon/pickomino-ops.json`, anonymised). Gamedatas hold
+no board: `op` is an operation log, `{op_id: {op_id, op_op, op_args, op_player}}`, that
+the client replays. Every `op_args` starts with `0,`. The formats are documented in
+`src/games/pickomino-state.ts`, which rebuilds the position: `PLAYER`, `START`
+(a seat's turn), `DADI` (a roll), `PRESI` (dice kept), `SHOW` (a tile moves: onto a stack
+from the grill or from another seat, or back to the grill on a bust), `HIDELAST` (the
+highest grill tile turned over on a bust), `FAILED` (a bust; the server ends the turn
+itself) and `NUMTESS` (stack sizes). States: `playerTurn` 2 (`RollDice`), `getdietile` 3,
+`diceortile` 5, `onlytile` 6.
+
+### Downforce
 
 No live state has been captured. The server passes gamedatas through raw and takes
 ids exactly as given. Don't assume field names.
@@ -135,8 +147,11 @@ both seats): the format above, `actDiceChoice` and `actContinueChoice` (`true` a
 | Any | any `<action>` | raw args (`lock`, `table` and `noerrortracking` are refused) | `bga_perform_action` |
 
 - Pickomino's game client sends these through `bgaPerformAction`. `lastop` is the
-  last operation id the client processed (`op_id` in its op logs). Where gamedatas
-  exposes it isn't verified, so the tools take it as an explicit argument.
+  highest `op_id` in gamedatas `op`. `getadie`'s `die` is the face (6 = worm).
+  `getatile` takes `from` = the grill tile with `pid` = 0, or for a steal `from` = the
+  owner's position counted on from the player (1 = next seat) with `pid` = the owner's
+  id. **Verified live 2026-12-01** (a whole hot-seat game): `RollDice`, `getadie`,
+  `getatile` (grill and steal).
 - **Outcomes.** A move answers with the same envelope. A refusal envelope or a 4xx
   means nothing was played, and the error is returned. A 5xx or a bridge timeout
   after sending is an unknown outcome (`WriteOutcomeUnknownError`): the move may

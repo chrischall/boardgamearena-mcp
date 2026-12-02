@@ -107,6 +107,10 @@
       "description": "Stop and take a Pickomino tile from the grill or an opponent (confirm-gated; action shape not yet live-verified)"
     },
     {
+      "name": "bga_pickomino_play_recommended",
+      "description": "Play the advisor's recommended Pickomino move (confirm-gated; refused on ranked tables)"
+    },
+    {
       "name": "bga_downforce_bid",
       "description": "Bid a card or pass in a Downforce car auction (confirm-gated; action shape not yet live-verified)"
     },

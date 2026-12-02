@@ -27,6 +27,7 @@ const EXPECTED_INTENT: Record<string, string> = {
   bga_pickomino_roll: 'change',
   bga_pickomino_take_die: 'change',
   bga_pickomino_take_tile: 'change',
+  bga_pickomino_play_recommended: 'change',
   bga_downforce_bid: 'change',
   bga_downforce_play_speed_card: 'change',
   bga_downforce_move_car: 'change',

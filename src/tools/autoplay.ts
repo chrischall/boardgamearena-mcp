@@ -11,12 +11,11 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { BgaClient } from '../client.js';
 import { adviseCantStop, bustProbability, normalizeBoard } from '../games/cantstop.js';
-import { phpAssoc } from '../client.js';
 import { gameRefOf, getGamedatas, getTableRecord, isRanked, stateName, turnOf, type Turn } from '../tables.js';
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta } from './hints.js';
 import { readAnnotations, tableIdArg } from './common.js';
-import { GATE, asRec, gatedMove, moveAnnotations, readGameTable, str } from './moves.js';
+import { GATE, asRec, gatedMove, hotseatSeats, moveAnnotations, readGameTable, str } from './moves.js';
 
 // ---------------------------------------------------------------------------
 // Waiting
@@ -124,18 +123,6 @@ async function pollTable(client: BgaClient, tableId: number): Promise<WaitPoll> 
 
 const DEFAULT_TIMEOUT_SECONDS = 120;
 
-/**
- * The hot-seat seats of a table: extra players the signed-in user plays from the
- * same account. BGA names them `_hotseat01`, `_hotseat02`… (regular usernames
- * cannot start with "_"; the game page also marks them `type: "hotseat"`), and
- * its client sends each seat's moves with `testuser=<seat id>`.
- */
-export function hotseatSeats(rec: Record<string, unknown>): string[] {
-  return Object.entries(phpAssoc(rec.players))
-    .filter(([, p]) => /^_hotseat\d*$/.test(str(asRec(p).fullname) ?? ''))
-    .map(([id]) => id);
-}
-
 // ---------------------------------------------------------------------------
 // Tools
 
@@ -218,15 +205,14 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
         );
       }
       const active = str(asRec(plan.gd.gamestate).active_player);
-      const asHotseat = active !== undefined && active !== plan.me && hotseatSeats(plan.rec).includes(active);
+      const asHotseat = plan.actor !== plan.me;
       if (active !== plan.me && !asHotseat) {
         throw new McpToolError(`It is not your turn at table ${table_id}.`, {
           hint: 'bga_wait_for_turn waits until it is.',
         });
       }
-      // A hot-seat seat is played from its own point of view, as BGA's client does: testuser=<seat>.
-      const actor = asHotseat ? active! : plan.me;
-      const seatArgs = asHotseat ? { testuser: actor } : {};
+      // A hot-seat seat is advised from its own point of view; gatedMove sends it as that seat (testuser).
+      const actor = plan.actor;
       const seatNote = asHotseat ? { seat: `hot-seat player ${actor} (played from your account, as BGA's hot-seat view does)` } : {};
       const state = stateName(plan.gd) ?? 'unknown';
       const advice = adviseCantStop(plan.gd, actor);
@@ -249,7 +235,7 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
           action: 'actDiceChoice',
           verified: true,
           summary: `${top.label} at Can't Stop table ${plan.ref.tableId} (the advisor's top choice)`,
-          gameArgs: { combo_id: top.combo_id, combo_side: top.combo_side, ...seatArgs },
+          gameArgs: { combo_id: top.combo_id, combo_side: top.combo_side },
           preview: {
             ...seatNote,
             state,
@@ -269,7 +255,7 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
           action: 'actContinueChoice',
           verified: true,
           summary: `${label} at Can't Stop table ${plan.ref.tableId} (the advisor's recommendation)`,
-          gameArgs: { continue: go, ...seatArgs },
+          gameArgs: { continue: go },
           preview: {
             ...seatNote,
             state,
@@ -285,7 +271,7 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
           ...common,
           action: 'actFailConfirm',
           summary: `Confirm the bust at Can't Stop table ${plan.ref.tableId} (this turn's progress is lost)`,
-          gameArgs: { ...seatArgs },
+          gameArgs: {},
           preview: { ...seatNote, state, move: 'Confirm the bust: no pairing moves a climber', ...(dice ? { dice } : {}) },
         });
       }

@@ -51,10 +51,14 @@ when a table is ranked.
   and whether to stop or roll on after; without one, stop now (which tile) or
   roll again, with the next roll's bust chance. A worm is needed to take a tile;
   a bust costs your top tile. Give the position from `bga_get_game_state`.
-- Moves, confirm-gated, on your turn: `bga_pickomino_roll {lastop}`,
-  `bga_pickomino_take_die {die, lastop}`, `bga_pickomino_take_tile {from, pid,
-  lastop}`. `lastop` (the last operation id BGA's client processed) is passed
-  explicitly; where BGA exposes it is not yet verified.
+- Moves, confirm-gated, on your turn (live-verified): `bga_pickomino_roll`,
+  `bga_pickomino_take_die {die}` (the face, 6 = worm), `bga_pickomino_take_tile
+  {from, pid}` (a grill tile: `from` = the tile, `pid` = 0; a steal: `from` = the
+  owner's position after yours, 1 = next seat, `pid` = their id). `lastop` is read
+  from the table unless given.
+- **Play a whole game (unranked tables only):** loop `bga_wait_for_turn
+  {table_id}` → `bga_pickomino_play_recommended {table_id}` (preview, then repeat
+  with `confirmToken`). The position is read from the game itself.
 
 ## Downforce
 

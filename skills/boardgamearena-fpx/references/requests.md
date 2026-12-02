@@ -108,7 +108,18 @@ bga_gamedatas 812345678 | jq '.data.data as $d
 
 `steps` is keyed by player id (`"0"` = neutral climbers).
 
-### Downforce (`downforce`, 1195) and Pickomino (`pickomino`, 2437)
+### Pickomino (`pickomino`, 2437)
+
+No board in gamedatas: `.data.data.op` is an operation log the client replays
+(formats in the repo's `src/games/pickomino-state.ts`; live capture
+`docs/recon/pickomino-ops.json`). The last roll and the next `lastop`:
+
+```sh
+bga_gamedatas 812345678 | jq '.data.data.op | [.[]] | sort_by(.op_id|tonumber)
+  | {lastop: (last.op_id|tonumber), last_roll: (map(select(.op_op=="DADI")) | last.op_args)}'
+```
+
+### Downforce (`downforce`, 1195)
 
 No live state captured yet: read `gamedatas` raw (`.data.data`) and take ids from
 what it holds — do not assume field names.
@@ -165,8 +176,10 @@ bga_move --send 812345678 actContinueChoice continue=false      # only after the
 | Downforce | `jokerColorchosen` / `betColorchosen` / `colorToRemoveChosen` | `color` |
 | Downforce | `movementOrderChosen` | `order` (e.g. `inverse`) |
 
-Pickomino's `lastop` is the last operation id BGA's client processed; where the game
-state exposes it is not verified — find it in the raw gamedatas / history first.
+Pickomino's `lastop` is the highest `op_id` in `.data.data.op`; `getadie`'s `die` is the
+face (6 = worm); `getatile` is `from=<grill tile> pid=0`, or a steal `from=<owner's
+position after the player, 1 = next seat> pid=<owner id>`. All three were verified live
+(a whole hot-seat game, 2026-12-01); a hot-seat seat's move adds `testuser=<seat id>`.
 
 A move answers the same envelope. A refusal (`status: "0"`, code 6) means nothing was
 played. Any other failure after sending — bridge down, timeout, HTTP error — may or

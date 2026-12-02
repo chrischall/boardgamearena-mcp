@@ -73,14 +73,14 @@ describe('bga_pickomino_advise (pure maths)', () => {
 describe('bga_pickomino_roll', () => {
   const args = { table_id: TABLE_ID, lastop: 42 };
 
-  it('phase 1 previews (ranked flag, framework-derived caveat) and sends nothing', async () => {
+  it('phase 1 previews (ranked flag, no caveat: RollDice is live-verified) and sends nothing', async () => {
     const t = await setup(routes());
     const first = parseToolResult<Preview>(await t.harness.callTool('bga_pickomino_roll', args));
     expect(first.status).toBe('confirmation-required');
     const shown = JSON.stringify(first.preview);
     expect(shown).toContain('"ranked":false');
     expect(shown).toContain('Pickomino');
-    expect(shown).toMatch(/not yet been seen to work live/);
+    expect(first.preview).not.toHaveProperty('caveat');
     expect(moves(t.transport)).toEqual([]);
   });
 
@@ -98,6 +98,29 @@ describe('bga_pickomino_roll', () => {
     expect(q.get('lastop')).toBe('42');
     expect(q.get('lock')).toMatch(UUID);
     expect((sent[0] as { headers?: Record<string, string> }).headers?.['X-Request-Token']).toBe(TOKEN);
+  });
+
+  it('without lastop, sends the highest op_id in gamedatas.op (live-verified 2026-12-01)', async () => {
+    const gd = {
+      ...frameworkGamedatas(),
+      op: {
+        '2': { op_id: '2', op_op: 'WHOAMI', op_args: '0,2,1', op_player: '0' },
+        '12': { op_id: '12', op_op: 'DADI', op_args: '0,6,3,3', op_player: '0' },
+        '9': { op_id: '9', op_op: 'PRESI', op_args: '0,2,5,15,5', op_player: '0' },
+      },
+    };
+    const t = await setup(routes(gd, undefined, { [ACT('RollDice')]: ok(null) }));
+    const first = parseToolResult<Preview>(await t.harness.callTool('bga_pickomino_roll', { table_id: TABLE_ID }));
+    expect(first.preview.lastop).toBe(12);
+    await t.harness.callTool('bga_pickomino_roll', { table_id: TABLE_ID, confirmToken: first.confirmToken });
+    expect(new URLSearchParams(moves(t.transport)[0]!.path.split('?')[1]).get('lastop')).toBe('12');
+  });
+
+  it('without lastop and with no op log, asks for it', async () => {
+    const t = await setup(routes());
+    const res = await t.harness.callTool('bga_pickomino_roll', { table_id: TABLE_ID });
+    expect(res.isError).toBe(true);
+    expect(JSON.stringify(res)).toMatch(/lastop/);
   });
 
   it('refuses another game\'s table, and a table where it is someone else\'s turn', async () => {
@@ -143,11 +166,12 @@ describe('bga_pickomino_take_tile', () => {
 });
 
 describe('descriptions', () => {
-  it('every Pickomino tool warns about ranked play; every move says its shape is not yet live-verified', async () => {
+  it('every Pickomino tool warns about ranked play; every move says it is live-verified and mentions lastop', async () => {
     const t = await setup({});
     const tools = (await t.harness.client.listTools()).tools.filter((x) => x.name.startsWith('bga_pickomino_'));
     expect(tools.map((x) => x.name).sort()).toEqual([
       'bga_pickomino_advise',
+      'bga_pickomino_play_recommended',
       'bga_pickomino_roll',
       'bga_pickomino_take_die',
       'bga_pickomino_take_tile',
@@ -155,8 +179,8 @@ describe('descriptions', () => {
     for (const tool of tools) {
       expect(tool.description, tool.name).toMatch(/RANKED/);
       expect(tool.description, tool.name).toMatch(/unranked/);
-      if (tool.name !== 'bga_pickomino_advise') {
-        expect(tool.description, tool.name).toMatch(/NOT yet live-verified/);
+      if (tool.name !== 'bga_pickomino_advise' && tool.name !== 'bga_pickomino_play_recommended') {
+        expect(tool.description, tool.name).toMatch(/Live-verified/);
         expect(tool.description, tool.name).toMatch(/lastop/);
       }
     }
