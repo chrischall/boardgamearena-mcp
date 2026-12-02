@@ -70,6 +70,7 @@ message saying to sign in.
 | `bga_pickomino_roll` | Pickomino move: roll the remaining dice |
 | `bga_pickomino_take_die` | Pickomino move: keep every die of one face |
 | `bga_pickomino_take_tile` | Pickomino move: take a tile from the grill or steal an opponent's top tile |
+| `bga_pickomino_play_recommended` | Pickomino move: play the advisor's pick (roll, keep a face, or take a tile), with the position read from the game. Refused on ranked tables |
 | `bga_downforce_bid` | Downforce move: bid a card in the auction, or pass |
 | `bga_downforce_play_speed_card` | Downforce move: play a speed card |
 | `bga_downforce_move_car` | Downforce move: move a car |

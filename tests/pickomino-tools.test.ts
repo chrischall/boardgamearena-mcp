@@ -171,6 +171,7 @@ describe('descriptions', () => {
     const tools = (await t.harness.client.listTools()).tools.filter((x) => x.name.startsWith('bga_pickomino_'));
     expect(tools.map((x) => x.name).sort()).toEqual([
       'bga_pickomino_advise',
+      'bga_pickomino_play_recommended',
       'bga_pickomino_roll',
       'bga_pickomino_take_die',
       'bga_pickomino_take_tile',
@@ -178,7 +179,7 @@ describe('descriptions', () => {
     for (const tool of tools) {
       expect(tool.description, tool.name).toMatch(/RANKED/);
       expect(tool.description, tool.name).toMatch(/unranked/);
-      if (tool.name !== 'bga_pickomino_advise') {
+      if (tool.name !== 'bga_pickomino_advise' && tool.name !== 'bga_pickomino_play_recommended') {
         expect(tool.description, tool.name).toMatch(/NOT yet live-verified/);
         expect(tool.description, tool.name).toMatch(/lastop/);
       }
