@@ -17,11 +17,7 @@
 import { BgaApiError, ORIGIN, phpAssoc, type BgaClient } from './client.js';
 import { outline } from './game-data.js';
 
-type Rec = Record<string, unknown>;
-
-const asRec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : {});
-const str = (v: unknown): string | undefined =>
-  typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : undefined;
+import { asRec, str, type Rec } from './records.js';
 
 /** `unranked` on a table record: `"0"` = ranked. Anything else unrecognised stays undefined. */
 export function isRanked(rec: Rec): boolean | undefined {

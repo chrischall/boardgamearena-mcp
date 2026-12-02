@@ -47,7 +47,7 @@ export async function playRecommended(
     summary: `${r.label} at ${mod.label} table ${p.ref.tableId} (the advisor's recommendation)`,
     plan: p,
     gameArgs,
-    preview: { move: r.label, why: r.why, game_action: r.action, ...gameArgs, ...(r.preview ?? {}), ...stateNote(p) },
+    preview: { move: r.label, why: r.why, game_action: r.action, args: gameArgs, ...(r.preview ?? {}), ...stateNote(p) },
     args: { table_id: o.tableId },
     confirmToken: o.confirmToken,
     next: `bga_wait_for_turn, then ${o.tool} again, until the game ends.`,

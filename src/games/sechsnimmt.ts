@@ -175,10 +175,7 @@ export function adviseSechsnimmt(input: SechsnimmtInput): SechsnimmtAdvice {
   return { cards, best, recommendation: `Play ${best.card}: ${why}.` };
 }
 
-type GdRec = Record<string, unknown>;
-const recOf = (v: unknown): GdRec => (v && typeof v === 'object' && !Array.isArray(v) ? (v as GdRec) : {});
-/** PHP's map-or-list: an object as is, a list keyed by index. */
-const assoc = (v: unknown): GdRec => (Array.isArray(v) ? Object.fromEntries(v.map((x, i) => [String(i), x])) : recOf(v));
+import { asRec as recOf, phpAssoc as assoc } from '../records.js';
 
 export interface SechsnimmtPosition {
   /** The four rows, oldest card first. */

@@ -17,15 +17,7 @@
 import { phpAssoc } from '../client.js';
 import { stateName } from '../tables.js';
 
-type Rec = Record<string, unknown>;
-
-const asRec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : {});
-const str = (v: unknown): string | undefined =>
-  typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : undefined;
-const int = (v: unknown): number | undefined => {
-  const n = typeof v === 'number' ? v : typeof v === 'string' && /^-?\d+$/.test(v.trim()) ? Number(v) : NaN;
-  return Number.isInteger(n) ? n : undefined;
-};
+import { asRec, int, str, type Rec } from '../records.js';
 
 /** Steps from the bottom to the top of each column. */
 export const COLUMN_LENGTHS: Readonly<Record<number, number>> = {

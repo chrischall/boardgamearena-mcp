@@ -16,8 +16,7 @@
 // [cells from that corner line to the next]}}. Entering another corner's sector = crossing
 // that corner's line.
 
-type Rec = Record<string, unknown>;
-const rec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : {});
+import { asRec as rec, type Rec } from '../records.js';
 
 export interface HeatCard {
   id: number;

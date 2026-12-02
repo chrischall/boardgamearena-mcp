@@ -81,6 +81,6 @@ describe('bga_play_recommended at Heat', () => {
     );
     expect(first.preview.game_action).toBe('actPlan');
     expect(first.preview.caveat).toBeUndefined();
-    expect(JSON.parse(String(first.preview.cardIds)).sort()).toEqual([1, 2]);
+    expect(JSON.parse(String((first.preview.args as Record<string, unknown>).cardIds)).sort()).toEqual([1, 2]);
   });
 });

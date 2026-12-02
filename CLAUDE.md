@@ -39,7 +39,8 @@ generic reads and a generic action tool.
   signed out (`BgaSessionError`) in both modes. Never log or return the token.
 - **Envelope and PHP maps.** A JSON answer is `{status: 1, data}` on success and
   `{status: "0", error}` on failure. PHP sends an empty map as `[]` and a
-  `0..n-1`-keyed map as a list. `phpAssoc` handles both, and `data.tables` is
+  `0..n-1`-keyed map as a list. `phpAssoc` handles both (src/records.ts holds it with
+  `asRec`, `str` and `int`: import them, do not redefine them), and `data.tables` is
   normalised in the client. Can't Stop `columns` can be `["8"]`.
 - **Listing tables needs `status`.** `tableinfos.html` without `status=play`
   times out server-side.

@@ -9,9 +9,7 @@
 
 import { phpAssoc, type BgaClient } from './client.js';
 
-type Rec = Record<string, unknown>;
-const str = (v: unknown): string | undefined =>
-  typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : undefined;
+import { str, type Rec } from './records.js';
 const flag = (v: unknown): boolean | undefined =>
   v === true || v === 1 || v === '1' ? true : v === false || v === 0 || v === '0' ? false : undefined;
 
