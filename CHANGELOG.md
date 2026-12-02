@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.3.0](https://github.com/chrischall/boardgamearena-mcp/compare/v0.2.0...v0.3.0) (2026-12-02)
+
+
+### Features
+
+* bga_whoami shows your account and premium status; the create preview warns only when BGA would refuse ([#20](https://github.com/chrischall/boardgamearena-mcp/issues/20)) ([9bb6981](https://github.com/chrischall/boardgamearena-mcp/commit/9bb6981365394e1277fc01e1877bc3ba43229d7e))
+* find, create, join and start Board Game Arena tables ([#16](https://github.com/chrischall/boardgamearena-mcp/issues/16)) ([d61aee1](https://github.com/chrischall/boardgamearena-mcp/commit/d61aee1b72ec2d1e2d5f77652cbea0dc01487d37))
+
+
+### Bug Fixes
+
+* a crafted wiki page can no longer freeze the server, rules survive a wiki outage, and game state stays a readable size ([#46](https://github.com/chrischall/boardgamearena-mcp/issues/46)) ([d93c4e4](https://github.com/chrischall/boardgamearena-mcp/commit/d93c4e44d1b4f8046e04a51d177a53e6de1e19cb))
+* confirm a table join or leave by reading the seats back, and show who a table admits ([#19](https://github.com/chrischall/boardgamearena-mcp/issues/19)) ([47f739a](https://github.com/chrischall/boardgamearena-mcp/commit/47f739a9c36b6dd6bf2c5c284238494ee7c95595))
+* count hot-seat and simultaneous turns as yours everywhere, and keep waiting at a table that has not started ([#44](https://github.com/chrischall/boardgamearena-mcp/issues/44)) ([c26769f](https://github.com/chrischall/boardgamearena-mcp/commit/c26769ffdc59327c7bea61e88dbee1e27104b341))
+* create realtime tables for real, and keep waiting on turn-based games in play ([#18](https://github.com/chrischall/boardgamearena-mcp/issues/18)) ([0f74c02](https://github.com/chrischall/boardgamearena-mcp/commit/0f74c02cd5a8a30408b52c57b33a131acc7968f6))
+* **plugins:** a drop-in plugin can no longer stop the server by reusing a core tool name ([#41](https://github.com/chrischall/boardgamearena-mcp/issues/41)) ([5856303](https://github.com/chrischall/boardgamearena-mcp/commit/5856303537d91fdede5edc447c42249f93ea9875))
+* report a dropped connection after a move as an unknown outcome, refuse a signed-out session, and stop mistaking game refusals for a stale token ([#43](https://github.com/chrischall/boardgamearena-mcp/issues/43)) ([71430cc](https://github.com/chrischall/boardgamearena-mcp/commit/71430ccadc40f2a16626d89453d09b2ebdc0087b))
+* table set-up checks what BGA actually made, keeps other players' text out of confirmations, and makes fewer requests ([#42](https://github.com/chrischall/boardgamearena-mcp/issues/42)) ([77881d9](https://github.com/chrischall/boardgamearena-mcp/commit/77881d9e13b8fc982974647a23baa0d8d8695d3d))
+
+
+### Refactor
+
+* one shared module for BGA record readers, and nest advisor move arguments in the preview ([#48](https://github.com/chrischall/boardgamearena-mcp/issues/48)) ([40dcd1a](https://github.com/chrischall/boardgamearena-mcp/commit/40dcd1ab3a903a8ff2b6b722f3e412e6b5621846))
+
+
+### Documentation
+
+* drop the no-live-calls-while-developing rule ([#22](https://github.com/chrischall/boardgamearena-mcp/issues/22)) ([786914e](https://github.com/chrischall/boardgamearena-mcp/commit/786914ece756888fca29bd42feac287bc26e1229))
+
 ## [0.2.0](https://github.com/chrischall/boardgamearena-mcp/compare/v0.1.0...v0.2.0) (2026-12-02)
 
 
