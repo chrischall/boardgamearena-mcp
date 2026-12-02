@@ -40,6 +40,7 @@ const EXPECTED_INTENT: Record<string, string> = {
   bga_sechsnimmt_take_row: 'change',
   bga_sechsnimmt_play_recommended: 'change',
   bga_perform_action: 'change',
+  bga_play_recommended: 'change',
 };
 
 interface Tool {

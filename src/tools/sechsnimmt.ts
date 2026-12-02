@@ -21,12 +21,13 @@ import { McpToolError, confirmTokenParam, minifiedResult, toolAnnotations } from
 import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { BgaClient, QueryValue } from '../client.js';
-import { SechsnimmtInputError, adviseSechsnimmt, cheapestRow, sechsnimmtPosition } from '../games/sechsnimmt.js';
+import { SechsnimmtInputError, adviseSechsnimmt, sechsnimmtPosition } from '../games/sechsnimmt.js';
 
 export { sechsnimmtPosition, type SechsnimmtPosition } from '../games/sechsnimmt.js';
-import { isRanked, stateName } from '../tables.js';
+import { stateName } from '../tables.js';
 import { RANKED_WARNING } from '../view.js';
 import { bgaMeta } from './hints.js';
+import { playRecommended } from './play.js';
 import { tableIdArg } from './common.js';
 import {
   FRAMEWORK_DERIVED,
@@ -185,54 +186,8 @@ export function registerSechsnimmtTools(server: McpServer, client: BgaClient): v
       _meta: bgaMeta('change', { aliases: ['play my 6 nimmt turn', '6 nimmt autoplay', 'play 6 nimmt for me'] }),
       inputSchema: z.object({ table_id: tableIdArg, confirmToken: confirmTokenParam }),
     },
-    async ({ table_id, confirmToken }, ctx) => {
-      const p = await readGameTable(client, table_id, GAME);
-      const ranked = isRanked(p.rec);
-      if (ranked !== false) {
-        throw new McpToolError(
-          `Table ${table_id} is ${ranked ? 'RANKED' : 'not known to be unranked'}: autoplay is refused there, because a ` +
-            'program playing for you in ranked games breaks Board Game Arena\'s rules.',
-          { hint: 'Use a friendly / unranked table, or decide the move yourself with bga_sechsnimmt_advise.' },
-        );
-      }
-      refuseIfNotMyTurn(p, 'bga_wait_for_turn waits until it is.');
-      const pos = sechsnimmtPosition(p.gd);
-      const state = stateName(p.gd) ?? 'unknown';
-      const common = { tool: 'bga_sechsnimmt_play_recommended', args: { table_id }, confirmToken, next: 'bga_wait_for_turn, then this tool again.' };
-
-      if (state === 'cardSelect') {
-        if (pos.hand.length === 0) {
-          throw new McpToolError(`Table ${table_id} shows no hand to play from.`, { hint: 'Read the table with bga_get_game_state.' });
-        }
-        const a = adviseSechsnimmt({ hand: pos.hand.map((c) => c.card), rows: pos.rows, players: Math.max(2, pos.players) });
-        const id = pos.hand.find((c) => c.card === a.best.card)!.id;
-        return send(ctx, p, {
-          ...common,
-          action: 'actCardSelect',
-          label: `Play card ${a.best.card}`,
-          gameArgs: { card_id: id },
-          preview: { why: a.recommendation, rows: pos.rows, ...(pos.professional ? { note: 'Professional variant: the advice assumes standard rules.' } : {}) },
-        });
-      }
-      if (state === 'takeRow') {
-        const r = cheapestRow(pos.rows);
-        return send(ctx, p, {
-          ...common,
-          action: 'actTakeRow',
-          label: `Take row ${r.row}`,
-          gameArgs: { row_id: r.row },
-          preview: { why: `Row ${r.row} has the fewest bullheads (${r.heads}).`, rows: pos.rows },
-        });
-      }
-      if (state === 'rowSelect') {
-        throw new McpToolError(
-          `Table ${table_id} plays the professional variant and asks which end of a row to place on: the advisor does not model it.`,
-          { hint: 'Choose with bga_sechsnimmt_take_row.' },
-        );
-      }
-      throw new McpToolError(`Table ${table_id} is in state ${state}: there is no 6 nimmt! decision to play.`, {
-        hint: 'bga_wait_for_turn waits until there is.',
-      });
-    },
+    async ({ table_id, confirmToken }, ctx) =>
+      // The shared path (./play.ts): the game module's advisor, sent through the shared gate.
+      playRecommended(client, ctx, { tool: 'bga_sechsnimmt_play_recommended', tableId: table_id, confirmToken, game: 'sechsnimmt' }),
   );
 }

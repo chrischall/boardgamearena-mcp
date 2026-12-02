@@ -12,6 +12,7 @@ import { phpAssoc, type QueryValue } from '../client.js';
 import { normalizeBoard } from './cantstop.js';
 import { latestOp, pickominoPosition } from './pickomino-state.js';
 import { sechsnimmtPosition } from './sechsnimmt.js';
+import { recommendCantStop, recommendPickomino, recommendSechsnimmt, type PlayContext, type Recommendation } from './recommend.js';
 
 type Rec = Record<string, unknown>;
 
@@ -36,6 +37,8 @@ export interface GameModule {
   notes: string[];
   /** The position decoded from gamedatas, for the seat it was read as (`actor`). */
   position?: (gd: Rec, actor: string | undefined) => unknown;
+  /** The advisor: the move for the pending decision, as the seat to act (throws when there is none). */
+  recommend?: (c: PlayContext) => Recommendation;
   /** Arguments the game needs that the tool can fill in from the table (given ones win). */
   fillArgs?: (gd: Rec, action: string, args: Record<string, QueryValue>) => Record<string, QueryValue>;
 }
@@ -68,6 +71,7 @@ const CANTSTOP: GameModule = {
     'bga_cantstop_advise ranks the choices (exact bust odds); bga_play_recommended plays its pick.',
   ],
   position: (gd, actor) => normalizeBoard(gd, actor),
+  recommend: recommendCantStop,
 };
 
 const PICKOMINO: GameModule = {
@@ -98,6 +102,7 @@ const PICKOMINO: GameModule = {
     'A bust ends the turn on the server (state FAILED): failedAttempt was never needed in a live game.',
   ],
   position: (gd) => pickominoPosition(gd),
+  recommend: recommendPickomino,
   fillArgs: (gd, _action, args) => {
     if (args.lastop !== undefined) return args;
     const op = latestOp(gd);
@@ -160,6 +165,7 @@ const SECHSNIMMT: GameModule = {
     'professional > 1 is the variant where a card may go on either end of a row (not modelled by the advisor).',
   ],
   position: (gd) => sechsnimmtPosition(gd),
+  recommend: recommendSechsnimmt,
 };
 
 export const GAME_MODULES: Record<string, GameModule> = {

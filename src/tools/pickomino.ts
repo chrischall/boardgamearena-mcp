@@ -12,13 +12,13 @@ import { McpToolError, confirmTokenParam, minifiedResult, toolAnnotations } from
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { BgaClient } from '../client.js';
-import { PickominoInputError, advisePickomino, type StopChoice } from '../games/pickomino.js';
-import { latestOp, pickominoPosition } from '../games/pickomino-state.js';
+import { PickominoInputError, advisePickomino } from '../games/pickomino.js';
+import { latestOp } from '../games/pickomino-state.js';
 
 export { latestOp };
-import { isRanked, stateName } from '../tables.js';
 import { RANKED_WARNING } from '../view.js';
 import { bgaMeta } from './hints.js';
+import { playRecommended } from './play.js';
 import { tableIdArg } from './common.js';
 import { GATE, gatedMove, moveAnnotations, readGameTable, refuseIfNotMyTurn, stateNote } from './moves.js';
 
@@ -222,79 +222,8 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
       _meta: bgaMeta('change', { aliases: ['play my pickomino turn', 'pickomino autoplay', 'play pickomino for me'] }),
       inputSchema: z.object({ table_id: tableIdArg, confirmToken: confirmTokenParam }),
     },
-    async ({ table_id, confirmToken }, ctx) => {
-      const p = await readGameTable(client, table_id, GAME);
-      const ranked = isRanked(p.rec);
-      if (ranked !== false) {
-        throw new McpToolError(
-          `Table ${table_id} is ${ranked ? 'RANKED' : 'not known to be unranked'}: autoplay is refused there, because a ` +
-            'program playing for you in ranked games breaks Board Game Arena\'s rules.',
-          { hint: 'Use a friendly / unranked table, or decide the move yourself with bga_pickomino_advise.' },
-        );
-      }
-      refuseIfNotMyTurn(p, 'bga_wait_for_turn waits until it is.');
-      const pos = pickominoPosition(p.gd);
-      const seat = pos.seats.find((s) => s.id === p.actor);
-      if (!seat || pos.lastop === undefined) {
-        throw new McpToolError(`Table ${table_id}'s operation log does not show your seat: there is no position to play from.`, {
-          hint: 'Read the table with bga_get_game_state.',
-        });
-      }
-      const others = pos.seats.filter((s) => s.id !== seat.id);
-      const base = {
-        kept: pos.kept,
-        grill: pos.grill,
-        opponent_tops: others.map((o) => pos.tops[o.id]).filter((t): t is number => t !== undefined),
-        ...(pos.tops[seat.id] !== undefined ? { my_top: pos.tops[seat.id] } : {}),
-      };
-      const state = stateName(p.gd) ?? 'unknown';
-      const lastop = pos.lastop;
-      const move = (o: { action: string; gameArgs: Record<string, string | number>; label: string; why: string }) =>
-        gatedMove(client, ctx, {
-          tool: 'bga_pickomino_play_recommended',
-          gameLabel: GAME.label,
-          action: o.action,
-          summary: `${o.label} at Pickomino table ${p.ref.tableId} (the advisor's recommendation)`,
-          plan: p,
-          gameArgs: { ...o.gameArgs, lastop },
-          preview: { move: o.label, why: o.why, kept: pos.kept, ...(pos.roll ? { roll: pos.roll } : {}), lastop, ...stateNote(p) },
-          args: { table_id },
-          confirmToken,
-          next: 'bga_wait_for_turn, then this tool again.',
-        });
-      const take = (stop: StopChoice, why: string) => {
-        if (stop.from === 'grill') {
-          return move({ action: 'getatile', gameArgs: { from: stop.tile, pid: 0 }, label: `Stop and take tile ${stop.tile} from the grill`, why });
-        }
-        const owner = others.find((o) => pos.tops[o.id] === stop.tile)!;
-        // BGA's client sends a steal as the owner's position counted on from the player (1 = next seat).
-        const n = pos.seats.length;
-        const rel = owner.no < seat.no ? n - seat.no + owner.no : owner.no - seat.no;
-        return move({ action: 'getatile', gameArgs: { from: rel, pid: owner.id }, label: `Stop and steal tile ${stop.tile} from another player`, why });
-      };
-
-      if (state === 'playerTurn') {
-        return move({ action: 'RollDice', gameArgs: {}, label: 'Roll the dice', why: 'A turn starts with a roll.' });
-      }
-      if (state === 'getdietile' && pos.roll) {
-        const a = advisePickomino({ ...base, roll: pos.roll });
-        if (a.bust || !a.best) {
-          return move({ action: 'failedAttempt', gameArgs: {}, label: 'Give up the turn (bust)', why: a.recommendation });
-        }
-        const face = a.best.face === 6 ? 'worm' : String(a.best.face);
-        return move({ action: 'getadie', gameArgs: { die: a.best.face }, label: `Keep the ${a.best.count} × ${face}`, why: a.recommendation });
-      }
-      if (state === 'diceortile' || state === 'onlytile') {
-        const a = advisePickomino(base);
-        if ((a.then === 'stop' || state === 'onlytile') && a.stop) return take(a.stop, a.recommendation);
-        if (a.then === 'roll' && state === 'diceortile') {
-          return move({ action: 'RollDice', gameArgs: {}, label: 'Roll the remaining dice', why: a.recommendation });
-        }
-        return move({ action: 'failedAttempt', gameArgs: {}, label: 'Give up the turn (bust)', why: a.recommendation });
-      }
-      throw new McpToolError(`Table ${table_id} is in state ${state}: there is no Pickomino decision to play.`, {
-        hint: 'bga_wait_for_turn waits until there is.',
-      });
-    },
+    async ({ table_id, confirmToken }, ctx) =>
+      // The shared path (./play.ts): the game module's advisor, sent through the shared gate.
+      playRecommended(client, ctx, { tool: 'bga_pickomino_play_recommended', tableId: table_id, confirmToken, game: 'pickomino' }),
   );
 }

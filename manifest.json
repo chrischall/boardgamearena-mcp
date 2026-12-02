@@ -156,6 +156,10 @@
       "description": "Play the advised 6 nimmt! card or row, read from the table (confirm-gated; refused on ranked tables)"
     },
     {
+      "name": "bga_play_recommended",
+      "description": "Play the advisor's move at any game with an advisor (refused on ranked tables)"
+    },
+    {
       "name": "bga_perform_action",
       "description": "Send any game action at a Board Game Arena table (confirm-gated escape hatch; not yet live-verified)"
     }

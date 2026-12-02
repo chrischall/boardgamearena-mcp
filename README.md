@@ -83,6 +83,7 @@ message saying to sign in.
 | `bga_sechsnimmt_take_row` | 6 nimmt! move: take a row when your card is below every row |
 | `bga_sechsnimmt_play_recommended` | 6 nimmt! move: play the advisor's card, or take the cheapest row, with the rows and hand read from the game. Refused on ranked tables |
 | `bga_wait_for_turn` | Any game: wait (polling) until it is your move, the game ends, or a timeout |
+| `bga_play_recommended` | Any game with an advisor (Can't Stop, Pickomino, 6 nimmt!): play the advisor's move for whatever decision is pending — the game is read from the table. Refused on ranked tables |
 | `bga_perform_action` | Any game: send any named action with raw args, as an escape hatch for actions no typed tool covers |
 
 **Moves are confirm-gated.** The first call sends nothing. It returns a preview and a
