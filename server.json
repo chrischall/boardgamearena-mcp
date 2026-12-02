@@ -21,6 +21,12 @@
           "description": "Override the fetchproxy WebSocket port (default 37149).",
           "isRequired": false,
           "format": "string"
+        },
+        {
+          "name": "BGA_PLUGINS_DIR",
+          "description": "Directory of game plugins (.js/.mjs) to load at startup, on top of the built-in games (default ~/.boardgamearena-mcp/plugins). A plugin for a built-in game replaces it.",
+          "isRequired": false,
+          "format": "string"
         }
       ]
     }

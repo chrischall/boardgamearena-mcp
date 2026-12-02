@@ -3,10 +3,7 @@ import { BgaClient } from '../src/client.js';
 import type { BgaTransport, BridgeProbeResult, BridgeStatus, FetchInit, FetchResult } from '../src/transport.js';
 import { registerHealthcheckTools } from '../src/tools/healthcheck.js';
 import { registerTableTools } from '../src/tools/tables.js';
-import { registerCantStopTools } from '../src/tools/cantstop.js';
-import { registerPickominoTools } from '../src/tools/pickomino.js';
-import { registerDownforceTools } from '../src/tools/downforce.js';
-import { registerSechsnimmtTools } from '../src/tools/sechsnimmt.js';
+import { registerPluginTools } from '../src/plugin-host/tools.js';
 import { registerGameActionsTool } from '../src/tools/game-actions.js';
 import { registerGameRulesTool } from '../src/tools/game-rules.js';
 import { registerPlayTool } from '../src/tools/play.js';
@@ -90,10 +87,8 @@ export function makeClient(routes: Record<string, unknown> = {}, code: Record<st
 export const ALL_REGISTRARS = [
   registerHealthcheckTools,
   registerTableTools,
-  registerCantStopTools,
-  registerPickominoTools,
-  registerDownforceTools,
-  registerSechsnimmtTools,
+  // Every active game plugin's typed tools (the built-ins unless a test activated others).
+  registerPluginTools,
   registerGameActionsTool,
   registerGameRulesTool,
   registerPlayTool,

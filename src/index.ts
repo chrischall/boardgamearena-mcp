@@ -15,17 +15,20 @@ import { BgaClient } from './client.js';
 import { DEFAULT_PORT, FetchproxyTransport } from './transport-fetchproxy.js';
 import { registerHealthcheckTools } from './tools/healthcheck.js';
 import { registerTableTools } from './tools/tables.js';
-import { registerCantStopTools } from './tools/cantstop.js';
-import { registerPickominoTools } from './tools/pickomino.js';
-import { registerDownforceTools } from './tools/downforce.js';
-import { registerSechsnimmtTools } from './tools/sechsnimmt.js';
 import { registerGameActionsTool } from './tools/game-actions.js';
 import { registerGameRulesTool } from './tools/game-rules.js';
 import { registerPlayTool } from './tools/play.js';
 import { registerGameDataTool } from './tools/game-data.js';
 import { registerPerformActionTool } from './tools/perform-action.js';
 import { registerAutoplayTools } from './tools/autoplay.js';
+import { loadPlugins } from './plugin-host/loader.js';
+import { activatePlugins } from './plugin-host/registry.js';
+import { registerPluginTools } from './plugin-host/tools.js';
 import { VERSION } from './version.js';
+
+// Game plugins: the built-ins plus any .js/.mjs in BGA_PLUGINS_DIR (default
+// ~/.boardgamearena-mcp/plugins). A bad plugin is skipped with a stderr warning.
+activatePlugins(await loadPlugins());
 
 const port = readPortEnv('BGA_WS_PORT', DEFAULT_PORT);
 const transport = new FetchproxyTransport({ port, version: VERSION });
@@ -39,10 +42,7 @@ await runMcp({
   tools: [
     (server) => registerHealthcheckTools(server, client),
     (server) => registerTableTools(server, client),
-    (server) => registerCantStopTools(server, client),
-    (server) => registerPickominoTools(server, client),
-    (server) => registerDownforceTools(server, client),
-    (server) => registerSechsnimmtTools(server, client),
+    (server) => registerPluginTools(server, client),
     (server) => registerGameActionsTool(server, client),
     (server) => registerGameRulesTool(server, client),
     (server) => registerPlayTool(server, client),

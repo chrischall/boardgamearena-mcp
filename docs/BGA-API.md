@@ -232,14 +232,14 @@ both seats): the format above, `actDiceChoice` and `actContinueChoice` (`true` a
   `actReact` (adrenaline, cooldown), `actPassReact`, `actSlipstream` (a speed and `0`),
   `actCheckCorner`, `actDiscard` (`"[]"` and a card). `actCryCauseNotEnoughHeatToPay` and
   `actConfirmResults` are still unseen. The corner data the advisor reads is in
-  `circuitDatas.corners` and `args._private.cells` (see the module notes).
+  `circuitDatas.corners` and `args._private.cells` (see the heat plugin's notes, src/plugins/heat.ts).
 - **Outcomes.** A move answers with the same envelope. A refusal envelope or a 4xx
   means nothing was played, and the error is returned. A 5xx or a bridge timeout
   after sending is an unknown outcome (`WriteOutcomeUnknownError`): the move may
   have been played. Re-read the game state; never resend blindly.
 - **Unverified rows**: make the first one at a friendly / unranked table, then check
   the game page. Once an action has been seen to work, set `verified: true` on its
-  `ActionSpec` in src/games/modules.ts (every tool that sends it follows) and update
+  `ActionSpec` in its plugin, src/plugins/<game>.ts (every tool that sends it follows) and update
   this section.
 - **Ranked or not** is game option 201 ("Game mode": 0 Normal, 1 Friendly, 2 Arena),
   flat in the table list and `{name, values, value}` in the single-table read. The

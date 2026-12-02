@@ -12,7 +12,7 @@ import { searchCode } from '../game-data.js';
 import { codeFilesOf, codeVersionOf, findActionCalls, findDynamicCalls, type ActionCall } from '../game-code.js';
 import { gameRefOf, getGamedatas, getTableRecord, stateName } from '../tables.js';
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
-import { actionSpec, gameModule } from '../games/modules.js';
+import { actionSpec, gameModule } from '../plugin-host/registry.js';
 import { bgaMeta } from './hints.js';
 import { readAnnotations, tableIdArg } from './common.js';
 import { asRec, str } from './moves.js';

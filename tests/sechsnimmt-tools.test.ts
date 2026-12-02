@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parseToolResult } from '@chrischall/mcp-utils/test';
 import { USER_ID, harnessFor, ok } from './helpers.js';
 import { OPPONENT_ID, TABLE_ID, frameworkGamedatas, tableRecord } from './fixtures.js';
-import { sechsnimmtPosition } from '../src/tools/sechsnimmt.js';
+import { sechsnimmtPosition } from '../src/games/sechsnimmt.js';
 
 // Synthetic tables shaped like a live 6 nimmt! capture (2026-12-01): `table` holds the rows
 // ({row: [card]}, ordered by location_arg), `hand` the viewer's cards ({id, type_arg = the number}).

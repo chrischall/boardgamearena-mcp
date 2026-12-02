@@ -34,7 +34,8 @@
         "${__dirname}/dist/bundle.js"
       ],
       "env": {
-        "BGA_WS_PORT": "${user_config.ws_port}"
+        "BGA_WS_PORT": "${user_config.ws_port}",
+        "BGA_PLUGINS_DIR": "${user_config.plugins_dir}"
       }
     }
   },
@@ -43,6 +44,12 @@
       "type": "string",
       "title": "fetchproxy port",
       "description": "Override the fetchproxy WebSocket port (default 37149).",
+      "required": false
+    },
+    "plugins_dir": {
+      "type": "directory",
+      "title": "game plugins directory",
+      "description": "Directory of game plugins (.js/.mjs) to load at startup, on top of the built-in games (default ~/.boardgamearena-mcp/plugins). A plugin for a built-in game replaces it.",
       "required": false
     }
   },
