@@ -90,10 +90,24 @@ export function hotseatSeats(rec: Rec): string[] {
     .map(([id]) => id);
 }
 
-/** The active hot-seat seat, if the player to move is one of the table's hot-seat seats. */
+/** The players still to act in a state where several act at once, or undefined in any other state. */
+export function stillToAct(gd: Rec): string[] | undefined {
+  if (turnOf(gd, undefined).state_type !== 'multipleactiveplayer') return undefined;
+  const m = asRec(gd.gamestate).multiactive;
+  return Array.isArray(m) ? m.map(String) : undefined;
+}
+
+/**
+ * The hot-seat seat to play for, if it is one of the table's hot-seat seats' turn and not the user's. Where
+ * several players act at once, the user plays first while still to act, then each hot-seat seat still to act
+ * (`active_player` there names no one in particular).
+ */
 export function activeHotseat(rec: Rec, gd: Rec, me: string): string | undefined {
+  const seats = hotseatSeats(rec);
+  const multi = stillToAct(gd);
+  if (multi !== undefined) return multi.includes(me) ? undefined : multi.find((id) => seats.includes(id));
   const active = str(asRec(gd.gamestate).active_player);
-  return active !== undefined && active !== me && hotseatSeats(rec).includes(active) ? active : undefined;
+  return active !== undefined && active !== me && seats.includes(active) ? active : undefined;
 }
 
 /**
@@ -111,13 +125,20 @@ export async function readGameTable(
     throw new BgaApiError(`Table ${tableId} is ${ref.game}, not ${game.label}.`, undefined, 'Use bga_get_game_state for other games.');
   }
   const [gd, me] = await Promise.all([getGamedatas(client, ref), client.userId()]);
-  return { rec, ref, gd, me, actor: activeHotseat(rec, gd, me) ?? me };
+  const seat = activeHotseat(rec, gd, me);
+  // A hot-seat seat's private data (its hand) is only in the table read as that seat.
+  if (seat !== undefined) return { rec, ref, gd: await getGamedatas(client, ref, seat), me, actor: seat };
+  return { rec, ref, gd, me, actor: me };
 }
 
 /** Refuse when gamedatas says it is clearly someone else's turn (a single other active player). */
 export function refuseIfNotMyTurn(plan: MovePlan, hint: string): void {
   if (plan.actor === plan.me && turnOf(plan.gd, plan.me).turn === 'waiting') {
     throw new McpToolError(`It is not your turn at table ${plan.ref.tableId}.`, { hint });
+  }
+  const multi = stillToAct(plan.gd);
+  if (multi !== undefined && !multi.includes(plan.actor)) {
+    throw new McpToolError(`You have already acted at table ${plan.ref.tableId}: it is waiting on other players.`, { hint });
   }
 }
 

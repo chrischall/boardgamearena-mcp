@@ -131,8 +131,10 @@ export function gameRefOf(rec: Rec, tableId: number | string): GameRef {
 const gamePath = (ref: GameRef, endpoint: string) => `${ref.gameserver}/${ref.game}/${ref.game}/${endpoint}.html`;
 
 /** A table's gamedatas (`data.data` of the gamedatas answer). */
-export async function getGamedatas(client: BgaClient, ref: GameRef): Promise<Rec> {
-  const data = asRec(await client.bgaGet(gamePath(ref, 'gamedatas'), { table: ref.tableId }));
+export async function getGamedatas(client: BgaClient, ref: GameRef, testuser?: string): Promise<Rec> {
+  // `testuser` reads the table as one of the user's hot-seat seats: its private data (a hand) is only in that view.
+  const query = testuser !== undefined ? { table: ref.tableId, testuser } : { table: ref.tableId };
+  const data = asRec(await client.bgaGet(gamePath(ref, 'gamedatas'), query));
   return asRec(data.data);
 }
 
