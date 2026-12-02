@@ -13,7 +13,9 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { BgaClient } from '../client.js';
 import { PickominoInputError, advisePickomino, type StopChoice } from '../games/pickomino.js';
-import { pickominoPosition } from '../games/pickomino-state.js';
+import { latestOp, pickominoPosition } from '../games/pickomino-state.js';
+
+export { latestOp };
 import { isRanked, stateName } from '../tables.js';
 import { RANKED_WARNING } from '../view.js';
 import { bgaMeta } from './hints.js';
@@ -36,16 +38,6 @@ const lastopArg = rawArg(
 
 const LASTOP_NOTE =
   'Sends `lastop`, the id of the last game operation, read from the table unless given.';
-
-/** The highest op_id in a Pickomino gamedatas `op` log: the `lastop` BGA's client would send. */
-export function latestOp(gd: Record<string, unknown>): number | undefined {
-  const op = gd.op;
-  if (!op || typeof op !== 'object') return undefined;
-  const ids = Object.values(op as Record<string, unknown>)
-    .map((o) => Number((o as { op_id?: unknown })?.op_id))
-    .filter((n) => Number.isInteger(n));
-  return ids.length > 0 ? Math.max(...ids) : undefined;
-}
 
 export function registerPickominoTools(server: McpServer, client: BgaClient): void {
   server.registerTool(
@@ -130,7 +122,6 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
       const { p, op } = await plan(table_id, lastop);
       return gatedMove(client, ctx, {
         tool: 'bga_pickomino_roll',
-        verified: true,
         gameLabel: GAME.label,
         action: 'RollDice',
         summary: `Roll the dice at Pickomino table ${p.ref.tableId}`,
@@ -166,7 +157,6 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
       const label = String(die) === '6' ? 'Keep the worms (die 6)' : `Keep die ${die}`;
       return gatedMove(client, ctx, {
         tool: 'bga_pickomino_take_die',
-        verified: true,
         gameLabel: GAME.label,
         action: 'getadie',
         summary: `${label} at Pickomino table ${p.ref.tableId}`,
@@ -204,7 +194,6 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
       const { p, op } = await plan(table_id, lastop);
       return gatedMove(client, ctx, {
         tool: 'bga_pickomino_take_tile',
-        verified: true,
         gameLabel: GAME.label,
         action: 'getatile',
         summary: `Take a tile (from ${from}, pid ${pid}) at Pickomino table ${p.ref.tableId}`,
@@ -260,7 +249,7 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
       };
       const state = stateName(p.gd) ?? 'unknown';
       const lastop = pos.lastop;
-      const move = (o: { action: string; gameArgs: Record<string, string | number>; label: string; why: string; verified: boolean }) =>
+      const move = (o: { action: string; gameArgs: Record<string, string | number>; label: string; why: string }) =>
         gatedMove(client, ctx, {
           tool: 'bga_pickomino_play_recommended',
           gameLabel: GAME.label,
@@ -272,37 +261,36 @@ export function registerPickominoTools(server: McpServer, client: BgaClient): vo
           args: { table_id },
           confirmToken,
           next: 'bga_wait_for_turn, then this tool again.',
-          verified: o.verified,
         });
       const take = (stop: StopChoice, why: string) => {
         if (stop.from === 'grill') {
-          return move({ action: 'getatile', gameArgs: { from: stop.tile, pid: 0 }, label: `Stop and take tile ${stop.tile} from the grill`, why, verified: true });
+          return move({ action: 'getatile', gameArgs: { from: stop.tile, pid: 0 }, label: `Stop and take tile ${stop.tile} from the grill`, why });
         }
         const owner = others.find((o) => pos.tops[o.id] === stop.tile)!;
         // BGA's client sends a steal as the owner's position counted on from the player (1 = next seat).
         const n = pos.seats.length;
         const rel = owner.no < seat.no ? n - seat.no + owner.no : owner.no - seat.no;
-        return move({ action: 'getatile', gameArgs: { from: rel, pid: owner.id }, label: `Stop and steal tile ${stop.tile} from another player`, why, verified: true });
+        return move({ action: 'getatile', gameArgs: { from: rel, pid: owner.id }, label: `Stop and steal tile ${stop.tile} from another player`, why });
       };
 
       if (state === 'playerTurn') {
-        return move({ action: 'RollDice', gameArgs: {}, label: 'Roll the dice', why: 'A turn starts with a roll.', verified: true });
+        return move({ action: 'RollDice', gameArgs: {}, label: 'Roll the dice', why: 'A turn starts with a roll.' });
       }
       if (state === 'getdietile' && pos.roll) {
         const a = advisePickomino({ ...base, roll: pos.roll });
         if (a.bust || !a.best) {
-          return move({ action: 'failedAttempt', gameArgs: {}, label: 'Give up the turn (bust)', why: a.recommendation, verified: false });
+          return move({ action: 'failedAttempt', gameArgs: {}, label: 'Give up the turn (bust)', why: a.recommendation });
         }
         const face = a.best.face === 6 ? 'worm' : String(a.best.face);
-        return move({ action: 'getadie', gameArgs: { die: a.best.face }, label: `Keep the ${a.best.count} × ${face}`, why: a.recommendation, verified: true });
+        return move({ action: 'getadie', gameArgs: { die: a.best.face }, label: `Keep the ${a.best.count} × ${face}`, why: a.recommendation });
       }
       if (state === 'diceortile' || state === 'onlytile') {
         const a = advisePickomino(base);
         if ((a.then === 'stop' || state === 'onlytile') && a.stop) return take(a.stop, a.recommendation);
         if (a.then === 'roll' && state === 'diceortile') {
-          return move({ action: 'RollDice', gameArgs: {}, label: 'Roll the remaining dice', why: a.recommendation, verified: true });
+          return move({ action: 'RollDice', gameArgs: {}, label: 'Roll the remaining dice', why: a.recommendation });
         }
-        return move({ action: 'failedAttempt', gameArgs: {}, label: 'Give up the turn (bust)', why: a.recommendation, verified: false });
+        return move({ action: 'failedAttempt', gameArgs: {}, label: 'Give up the turn (bust)', why: a.recommendation });
       }
       throw new McpToolError(`Table ${table_id} is in state ${state}: there is no Pickomino decision to play.`, {
         hint: 'bga_wait_for_turn waits until there is.',

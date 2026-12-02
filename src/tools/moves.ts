@@ -25,6 +25,7 @@ import {
 } from '@chrischall/mcp-utils';
 import type { ServerContext } from '@modelcontextprotocol/server';
 import { BgaApiError, newLockId, phpAssoc, type BgaClient, type QueryValue } from '../client.js';
+import { actionSpec } from '../games/modules.js';
 import { gameRefOf, getGamedatas, getTableRecord, isRanked, stateName, tableUrl, turnOf, type GameRef } from '../tables.js';
 
 type Rec = Record<string, unknown>;
@@ -167,8 +168,6 @@ export interface GatedMove {
   confirmToken: string | undefined;
   /** What to read after the move was sent. */
   next: string;
-  /** The action has been seen to work live: no caveat in the preview. */
-  verified?: boolean;
 }
 
 /** Gate, then send one game action; a sent-but-unanswered move is an "unknown" result, not an error. */
@@ -201,7 +200,8 @@ export async function gatedMove(
       ...(url ? { game_page: url } : {}),
       ...o.preview,
       note: 'A fresh lock id (uuid) is added to the request when it is sent, as BGA\'s own client does.',
-      ...(o.verified ? {} : { caveat: MOVE_CAVEAT }),
+      // Whether a live game verified the action is the game module's to say (src/games/modules.ts).
+      ...(actionSpec(ref.game, o.action)?.verified ? {} : { caveat: MOVE_CAVEAT }),
     },
     args: o.args,
     confirmToken: o.confirmToken,

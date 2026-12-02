@@ -148,3 +148,13 @@ export function pickominoPosition(gd: Record<string, unknown>): PickominoPositio
     ...(last !== undefined ? { lastop: last } : {}),
   };
 }
+
+/** The highest op_id in a Pickomino gamedatas `op` log: the `lastop` BGA's client would send. */
+export function latestOp(gd: Record<string, unknown>): number | undefined {
+  const op = gd.op;
+  if (!op || typeof op !== 'object') return undefined;
+  const ids = Object.values(op as Record<string, unknown>)
+    .map((o) => Number((o as { op_id?: unknown })?.op_id))
+    .filter((n) => Number.isInteger(n));
+  return ids.length > 0 ? Math.max(...ids) : undefined;
+}

@@ -233,7 +233,6 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
         return gatedMove(client, ctx, {
           ...common,
           action: 'actDiceChoice',
-          verified: true,
           summary: `${top.label} at Can't Stop table ${plan.ref.tableId} (the advisor's top choice)`,
           gameArgs: { combo_id: top.combo_id, combo_side: top.combo_side },
           preview: {
@@ -253,7 +252,6 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
         return gatedMove(client, ctx, {
           ...common,
           action: 'actContinueChoice',
-          verified: true,
           summary: `${label} at Can't Stop table ${plan.ref.tableId} (the advisor's recommendation)`,
           gameArgs: { continue: go },
           preview: {
