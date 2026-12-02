@@ -18,6 +18,8 @@ import {
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta, LOOKUP } from './hints.js';
 import { readAnnotations, tableIdArg } from './common.js';
+import { activeHotseat } from './moves.js';
+import { gameModule, typedTools } from '../games/modules.js';
 
 type Rec = Record<string, unknown>;
 
@@ -162,11 +164,30 @@ export function registerTableTools(server: McpServer, client: BgaClient): void {
     async ({ table_id, view }) => {
       const rec = await getTableRecord(client, table_id);
       const ref = gameRefOf(rec, table_id);
-      const [gd, me] = await Promise.all([getGamedatas(client, ref), client.userId().catch(() => undefined)]);
+      const [first, me] = await Promise.all([getGamedatas(client, ref), client.userId().catch(() => undefined)]);
+      // When one of the user's hot-seat seats is to act, read the table as that seat: its private args are only there.
+      const seat = me !== undefined ? activeHotseat(rec, first, me) : undefined;
+      const gd = seat !== undefined ? await getGamedatas(client, ref, seat) : first;
       if (view === 'full') {
-        return bgaResult({ ...gd, state_name: turnOf(gd, me).state_name, table: projectTable(rec, me) });
+        return bgaResult({
+          ...gd,
+          state_name: turnOf(gd, me).state_name,
+          table: projectTable(rec, me),
+          ...(seat !== undefined ? { viewing_as: { player_id: seat, hotseat: true } } : {}),
+        });
       }
-      return bgaResult(summarizeState(gd, rec, me));
+      // At a game this MCP knows, add the decoded position (as the seat read), its notes and its typed tools.
+      const mod = gameModule(ref.game);
+      const gameView = mod
+        ? {
+            game_view: {
+              ...(mod.position ? { position: mod.position(gd, seat ?? me) } : {}),
+              notes: mod.notes,
+              typed_tools: typedTools(mod),
+            },
+          }
+        : {};
+      return bgaResult({ ...summarizeState(gd, rec, me, seat), ...gameView });
     },
   );
 

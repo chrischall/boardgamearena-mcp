@@ -68,6 +68,14 @@
       "description": "Read a table's move history (game log) as text"
     },
     {
+      "name": "bga_game_actions",
+      "description": "How any game sends its actions (argument names and code context), read from the game's client code"
+    },
+    {
+      "name": "bga_game_rules",
+      "description": "A game's rules summary, strategy tips, this table's settings and the best rulebooks"
+    },
+    {
       "name": "bga_cantstop_advise",
       "description": "Can't Stop advice: exact bust odds, ranked dice choices and continue-or-stop (study or unranked play)"
     },
@@ -146,6 +154,10 @@
     {
       "name": "bga_sechsnimmt_play_recommended",
       "description": "Play the advised 6 nimmt! card or row, read from the table (confirm-gated; refused on ranked tables)"
+    },
+    {
+      "name": "bga_play_recommended",
+      "description": "Play the advisor's move at any game with an advisor (refused on ranked tables)"
     },
     {
       "name": "bga_perform_action",

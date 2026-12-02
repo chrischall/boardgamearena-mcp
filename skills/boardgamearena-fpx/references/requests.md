@@ -141,6 +141,26 @@ bga_gamedatas 812345678 | jq -c '.data.data | {rows: (.table | map_values(sort_b
   hand: [.hand[] | {card: (.type_arg|tonumber), id}] | sort_by(.card), professional}'
 ```
 
+## Rules, tips and how a game sends its actions (any game)
+
+```bash
+# The game's catalogue entry: description, ratings, tie-breaker, rulebooks/videos (answers {status, results})
+bga_get "/gamelist/gamelist/gameDetails.html?game=heat" \
+  | jq '.results | {game_name, tie_breaker_description,
+        about: [.metadata[] | select(.type=="description") | .value[].text],
+        rulebooks: [.links[] | select(.type=="rules" and .lang=="en") | {label, url, thumb}] | sort_by(-.thumb) | .[:5]}'
+
+# Rules summary and strategy tips: BGA's public wiki (no bridge needed)
+curl -s 'https://en.doc.boardgamearena.com/api.php?action=parse&format=json&formatversion=2&redirects=1&prop=wikitext&page=Gamehelpheat' | jq -r .parse.wikitext
+curl -s 'https://en.doc.boardgamearena.com/api.php?action=parse&format=json&formatversion=2&redirects=1&prop=wikitext&page=Tips%20heat' | jq -r .parse.wikitext
+
+# The game's client code (public): the version folder is named on the game page (HTML, so plain fpx get)
+gs=$(bga_table "$t" | jq -r .data.gameserver)
+v=$(fpx get "https://boardgamearena.com/$gs/heat?table=$t" -p bga | grep -oE 'games/heat/[0-9]{6}-[0-9]{4}/' | head -1)
+curl -s "https://x.boardgamearena.net/data/themereleases/current/$v/modules/js/Game.js" \
+  | grep -oE '.{80}"actPlan".{120}'   # or <game>.js for older games
+```
+
 ## History
 
 `GET <gameserver>/<game>/<game>/notificationHistory.html?table=<id>&from=0&privateinc=1&history=1`

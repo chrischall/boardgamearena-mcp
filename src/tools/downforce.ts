@@ -40,11 +40,11 @@ const CARD_NOTE =
 
 /** The endpoint and its one argument for each bga_downforce_choose choice. */
 const CHOICES = {
-  power: { action: 'keepPower', key: 'power', label: 'Keep power', verified: false },
-  joker_color: { action: 'jokerColorchosen', key: 'color', label: 'Joker colour', verified: true },
-  bet_color: { action: 'betColorchosen', key: 'color', label: 'Bet on colour', verified: true },
-  color_to_remove: { action: 'colorToRemoveChosen', key: 'color', label: 'Colour to remove', verified: false },
-  movement_order: { action: 'movementOrderChosen', key: 'order', label: 'Movement order', verified: false },
+  power: { action: 'keepPower', key: 'power', label: 'Keep power' },
+  joker_color: { action: 'jokerColorchosen', key: 'color', label: 'Joker colour' },
+  bet_color: { action: 'betColorchosen', key: 'color', label: 'Bet on colour' },
+  color_to_remove: { action: 'colorToRemoveChosen', key: 'color', label: 'Colour to remove' },
+  movement_order: { action: 'movementOrderChosen', key: 'order', label: 'Movement order' },
 } as const;
 
 export function registerDownforceTools(server: McpServer, client: BgaClient): void {
@@ -58,7 +58,6 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
       gameArgs: Record<string, QueryValue>;
       args: Record<string, unknown>;
       confirmToken: string | undefined;
-      verified: boolean;
     },
   ) => {
     const p = await readGameTable(client, o.table_id, GAME);
@@ -73,7 +72,6 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
       preview: { move: o.label, game_action: o.action, ...o.gameArgs, ...stateNote(p) },
       args: o.args,
       confirmToken: o.confirmToken,
-      verified: o.verified,
       next: 'Read the new position with bga_get_game_state.',
     });
   };
@@ -109,7 +107,6 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
         gameArgs: bid ? { card } : {},
         args: { table_id, ...(bid ? { card } : { pass: true }) },
         confirmToken,
-        verified: true,
       });
     },
   );
@@ -136,7 +133,6 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
         gameArgs: { card_id },
         args: { table_id, card_id },
         confirmToken,
-        verified: true,
       }),
   );
 
@@ -169,7 +165,6 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
         gameArgs: { color, destination, ...(use_best !== undefined ? { use_best } : {}) },
         args: { table_id, color, destination, ...(use_best !== undefined ? { use_best } : {}) },
         confirmToken,
-        verified: true,
       }),
   );
 
@@ -191,7 +186,6 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
         gameArgs: {},
         args: { table_id },
         confirmToken,
-        verified: false,
       }),
   );
 
@@ -228,7 +222,6 @@ export function registerDownforceTools(server: McpServer, client: BgaClient): vo
         gameArgs: { [c.key]: value },
         args: { table_id, choice, value },
         confirmToken,
-        verified: c.verified,
       });
     },
   );

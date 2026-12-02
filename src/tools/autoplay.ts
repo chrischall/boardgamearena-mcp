@@ -6,16 +6,16 @@
 // two plays a whole game. Autoplay is refused outright on ranked (or unknown) tables:
 // a bot playing for you in ranked play is precisely what BGA's rules forbid.
 
-import { McpToolError, confirmTokenParam, currentCallSignal } from '@chrischall/mcp-utils';
+import { confirmTokenParam, currentCallSignal } from '@chrischall/mcp-utils';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { BgaClient } from '../client.js';
-import { adviseCantStop, bustProbability, normalizeBoard } from '../games/cantstop.js';
-import { gameRefOf, getGamedatas, getTableRecord, isRanked, stateName, turnOf, type Turn } from '../tables.js';
+import { gameRefOf, getGamedatas, getTableRecord, turnOf, type Turn } from '../tables.js';
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta } from './hints.js';
+import { playRecommended } from './play.js';
 import { readAnnotations, tableIdArg } from './common.js';
-import { GATE, asRec, gatedMove, hotseatSeats, moveAnnotations, readGameTable, str } from './moves.js';
+import { GATE, asRec, hotseatSeats, moveAnnotations, str } from './moves.js';
 
 // ---------------------------------------------------------------------------
 // Waiting
@@ -135,7 +135,7 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
         'Wait until a Board Game Arena table needs your move: polls the table every few seconds and returns as ' +
           'soon as it is your turn (or a hot-seat seat\'s, `seat: "hotseat"`, or a state where every player acts), when the game has ended (with the end ' +
           'reason), or at the timeout (default 120 s, max 600 s) with your_turn false — call again to keep ' +
-          'waiting. Any game. Pair it with bga_cantstop_play_recommended to play a whole Can\'t Stop game. ' +
+          'waiting. Any game. Pair it with bga_play_recommended to play a whole game of one this MCP advises. ' +
           `${RANKED_WARNING} Read-only.`,
       ),
       annotations: readAnnotations('Wait for your turn'),
@@ -169,7 +169,7 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
       const next = r.ended
         ? 'The game is over: bga_get_table has the result.'
         : r.your_turn
-          ? 'It is your move: bga_get_game_state (or bga_cantstop_advise / bga_cantstop_play_recommended for Can\'t Stop).'
+          ? 'It is your move: bga_get_game_state, or bga_play_recommended at a game this MCP advises.'
           : 'Not your turn yet: call bga_wait_for_turn again to keep waiting.';
       return bgaResult({ table_id: String(table_id), ...r, next });
     },
@@ -194,90 +194,8 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
         confirmToken: confirmTokenParam,
       }),
     },
-    async ({ table_id, confirmToken }, ctx) => {
-      const plan = await readGameTable(client, table_id, { name: 'cantstop', label: "Can't Stop" });
-      const ranked = isRanked(plan.rec);
-      if (ranked !== false) {
-        throw new McpToolError(
-          `Table ${table_id} is ${ranked ? 'RANKED' : 'not known to be unranked'}: autoplay is refused there, because a ` +
-            'program playing for you in ranked games breaks Board Game Arena\'s rules.',
-          { hint: 'Use a friendly / unranked table, or decide the move yourself with bga_cantstop_advise.' },
-        );
-      }
-      const active = str(asRec(plan.gd.gamestate).active_player);
-      const asHotseat = plan.actor !== plan.me;
-      if (active !== plan.me && !asHotseat) {
-        throw new McpToolError(`It is not your turn at table ${table_id}.`, {
-          hint: 'bga_wait_for_turn waits until it is.',
-        });
-      }
-      // A hot-seat seat is advised from its own point of view; gatedMove sends it as that seat (testuser).
-      const actor = plan.actor;
-      const seatNote = asHotseat ? { seat: `hot-seat player ${actor} (played from your account, as BGA's hot-seat view does)` } : {};
-      const state = stateName(plan.gd) ?? 'unknown';
-      const advice = adviseCantStop(plan.gd, actor);
-      const gs = asRec(plan.gd.gamestate);
-      const dice = Array.isArray(asRec(gs.args).dice) ? asRec(gs.args).dice : undefined;
-      const common = {
-        plan,
-        gameLabel: "Can't Stop",
-        tool: 'bga_cantstop_play_recommended',
-        args: { table_id },
-        confirmToken,
-        next: 'Call bga_wait_for_turn, then this tool again, until the game ends.',
-      };
-
-      if (state === 'diceChoice') {
-        const top = advice.dice_choices?.[0];
-        if (!top) throw new McpToolError(`Table ${table_id} offers no dice choice to play.`, {});
-        return gatedMove(client, ctx, {
-          ...common,
-          action: 'actDiceChoice',
-          verified: true,
-          summary: `${top.label} at Can't Stop table ${plan.ref.tableId} (the advisor's top choice)`,
-          gameArgs: { combo_id: top.combo_id, combo_side: top.combo_side },
-          preview: {
-            ...seatNote,
-            state,
-            move: top.label,
-            ...(dice ? { dice } : {}),
-            why: `Ranked first of ${advice.dice_choices!.length}: progress ${top.progress}, bust chance after ${(top.bust_after * 100).toFixed(1)}%.`,
-          },
-        });
-      }
-      if (state === 'continueChoice') {
-        const c = advice.continue_or_stop!;
-        const go = c.recommendation === 'continue';
-        const label = go ? 'Roll again (continue)' : 'Stop and save this turn\'s progress';
-        const bust = bustProbability(normalizeBoard(plan.gd, actor).turn);
-        return gatedMove(client, ctx, {
-          ...common,
-          action: 'actContinueChoice',
-          verified: true,
-          summary: `${label} at Can't Stop table ${plan.ref.tableId} (the advisor's recommendation)`,
-          gameArgs: { continue: go },
-          preview: {
-            ...seatNote,
-            state,
-            move: label,
-            why: c.reason,
-            bust_chance_next_roll: `${(bust.probability * 100).toFixed(1)}%`,
-            rule_of_28_agrees: c.signals_agree,
-          },
-        });
-      }
-      if (state === 'failConfirm') {
-        return gatedMove(client, ctx, {
-          ...common,
-          action: 'actFailConfirm',
-          summary: `Confirm the bust at Can't Stop table ${plan.ref.tableId} (this turn's progress is lost)`,
-          gameArgs: {},
-          preview: { ...seatNote, state, move: 'Confirm the bust: no pairing moves a climber', ...(dice ? { dice } : {}) },
-        });
-      }
-      throw new McpToolError(`Table ${table_id} is in state ${state}: there is no Can't Stop decision to play.`, {
-        hint: 'bga_wait_for_turn waits until there is.',
-      });
-    },
+    async ({ table_id, confirmToken }, ctx) =>
+      // The shared path (./play.ts): the game module's advisor, sent through the shared gate.
+      playRecommended(client, ctx, { tool: 'bga_cantstop_play_recommended', tableId: table_id, confirmToken, game: 'cantstop' }),
   );
 }

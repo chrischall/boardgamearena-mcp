@@ -66,6 +66,29 @@ same-origin fetch in the user's signed-in tab. The pairing domain is
 - **History**: `log` is a template with `${arg}` placeholders filled from `args`.
   `time` is in Unix seconds (UTC).
 
+## Learning any game
+
+- **Rules and settings.** `GET /gamelist/gamelist/gameDetails.html?game=<name>` answers
+  `{status: 1, results}` (not `data`): `game_name`, `players`, `suggest_player_number`,
+  `tie_breaker_description`, `metadata` (a list of `{type, value}`: `description` is a
+  list of `{text}`; `complexity`, `strategy`, `luck`, `diplomacy` are 1-5), `options`
+  (the full catalogue) and `links` (`{type: rules|video|link, lang, label, url, thumb,
+  format}`; `thumb` = player likes). The table record's `options` carry the chosen
+  `value` and `values` (with `description`); an option whose `displaycondition`
+  (`{type: otheroption|otheroptionisnot, id, value}`) fails is hidden on the table page.
+- **BGA wiki** (public, no session): `https://en.doc.boardgamearena.com/api.php?action=parse
+  &format=json&formatversion=2&redirects=1&prop=wikitext&page=<title>` with
+  `Gamehelp<game>` (the rules summary the game panel shows) or `Tips <game>` (strategy;
+  only some games). A missing page answers 200 with `{error: {code: "missingtitle"}}`.
+- **Client code** (public): the game page `/<gameserver>/<game>?table=<id>` names
+  `themereleases/current/games/<game>/<version>/`; the code is `<game>.js` or, for
+  ES-module games, `modules/js/Game.js`. Games send actions through `ajaxcall` on
+  `"<action>.html"`, `bgaPerformAction`, or `this.bga.actions.performAction` (the newer
+  framework call; it is `ajaxcall` underneath, same wire format). List values are often
+  `JSON.stringify`-ed (sent as one JSON string). `bga_game_actions` finds the calls by
+  the names in `gamestates[*].possibleactions`, and follows a wrapper method to its
+  callers, where the values are built.
+
 ## Games
 
 | Game | `game_name` | Game id | State captured live |
@@ -200,8 +223,9 @@ both seats): the format above, `actDiceChoice` and `actContinueChoice` (`true` a
   after sending is an unknown outcome (`WriteOutcomeUnknownError`): the move may
   have been played. Re-read the game state; never resend blindly.
 - **Unverified rows**: make the first one at a friendly / unranked table, then check
-  the game page. Once an action has been seen to work, mark its tool `verified: true`
-  and update this section.
+  the game page. Once an action has been seen to work, set `verified: true` on its
+  `ActionSpec` in src/games/modules.ts (every tool that sends it follows) and update
+  this section.
 - **Ranked or not** is game option 201 ("Game mode": 0 Normal, 1 Friendly, 2 Arena),
   flat in the table list and `{name, values, value}` in the single-table read. The
   `unranked` field stayed `"0"` on a Friendly table, so it is only the fallback.

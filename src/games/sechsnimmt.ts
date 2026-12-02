@@ -174,3 +174,41 @@ export function adviseSechsnimmt(input: SechsnimmtInput): SechsnimmtAdvice {
           : `it goes on row ${best.row} with a ${Math.round(best.take_chance * 100)}% chance of being the sixth card`;
   return { cards, best, recommendation: `Play ${best.card}: ${why}.` };
 }
+
+type GdRec = Record<string, unknown>;
+const recOf = (v: unknown): GdRec => (v && typeof v === 'object' && !Array.isArray(v) ? (v as GdRec) : {});
+/** PHP's map-or-list: an object as is, a list keyed by index. */
+const assoc = (v: unknown): GdRec => (Array.isArray(v) ? Object.fromEntries(v.map((x, i) => [String(i), x])) : recOf(v));
+
+export interface SechsnimmtPosition {
+  /** The four rows, oldest card first. */
+  rows: number[][];
+  /** The viewer's hand, ascending, with each card's id (what actCardSelect sends). */
+  hand: Array<{ card: number; id: string }>;
+  players: number;
+  /** The professional variant (a card may go on either end of a row): not modelled by the advisor. */
+  professional: boolean;
+}
+
+export function sechsnimmtPosition(gd: Record<string, unknown>): SechsnimmtPosition {
+  const rows = [1, 2, 3, 4].map((n) => {
+    // PHP sends rows 1-4 as a map keyed 1-4, or, keyed 0-3, as a list.
+    const raw = Array.isArray(gd.table) ? (gd.table as unknown[])[n - 1] : recOf(gd.table)[String(n)];
+    const cards = Object.values(assoc(raw)).map(recOf);
+    return cards
+      .sort((a, b) => Number(a.location_arg) - Number(b.location_arg))
+      .map((c) => Number(c.type_arg))
+      .filter((c) => Number.isInteger(c));
+  });
+  const hand = Object.values(assoc(gd.hand))
+    .map(recOf)
+    .map((c) => ({ card: Number(c.type_arg), id: String(c.id) }))
+    .filter((c) => Number.isInteger(c.card))
+    .sort((a, b) => a.card - b.card);
+  return {
+    rows,
+    hand,
+    players: Object.keys(assoc(gd.players)).length,
+    professional: Number(gd.professional) > 1,
+  };
+}

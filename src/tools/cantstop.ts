@@ -62,7 +62,6 @@ function gatedMove(
     preview: Rec;
     args: Rec;
     confirmToken: string | undefined;
-    verified?: boolean;
   },
 ) {
   return sharedGatedMove(client, ctx, {
@@ -175,7 +174,6 @@ export function registerCantStopTools(server: McpServer, client: BgaClient): voi
         },
         args: { table_id, combo_id, combo_side: side },
         confirmToken,
-        verified: true,
       });
     },
   );
@@ -214,7 +212,6 @@ export function registerCantStopTools(server: McpServer, client: BgaClient): voi
         },
         args: { table_id, choice },
         confirmToken,
-        verified: true,
       });
     },
   );

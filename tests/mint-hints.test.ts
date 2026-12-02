@@ -17,6 +17,8 @@ const EXPECTED_INTENT: Record<string, string> = {
   bga_get_table: 'lookup',
   bga_get_game_state: 'lookup',
   bga_get_history: 'lookup',
+  bga_game_actions: 'lookup',
+  bga_game_rules: 'lookup',
   bga_cantstop_advise: 'lookup',
   bga_cantstop_play_recommended: 'change',
   bga_wait_for_turn: 'lookup',
@@ -38,6 +40,7 @@ const EXPECTED_INTENT: Record<string, string> = {
   bga_sechsnimmt_take_row: 'change',
   bga_sechsnimmt_play_recommended: 'change',
   bga_perform_action: 'change',
+  bga_play_recommended: 'change',
 };
 
 interface Tool {

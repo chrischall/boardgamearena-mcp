@@ -7,6 +7,9 @@ import { registerCantStopTools } from '../src/tools/cantstop.js';
 import { registerPickominoTools } from '../src/tools/pickomino.js';
 import { registerDownforceTools } from '../src/tools/downforce.js';
 import { registerSechsnimmtTools } from '../src/tools/sechsnimmt.js';
+import { registerGameActionsTool } from '../src/tools/game-actions.js';
+import { registerGameRulesTool } from '../src/tools/game-rules.js';
+import { registerPlayTool } from '../src/tools/play.js';
 import { registerPerformActionTool } from '../src/tools/perform-action.js';
 import { registerAutoplayTools } from '../src/tools/autoplay.js';
 
@@ -66,10 +69,21 @@ export class StubTransport implements BgaTransport {
   }
 }
 
-export function makeClient(routes: Record<string, unknown> = {}) {
+/** Public game-code files by URL (x.boardgamearena.net); any other URL answers 404. Every URL asked is recorded. */
+export function stubCode(files: Record<string, string> = {}) {
+  const asked: string[] = [];
+  const codeFetch = async (url: string) => {
+    asked.push(url);
+    return url in files ? { status: 200, body: files[url]! } : { status: 404, body: '' };
+  };
+  return { asked, codeFetch };
+}
+
+export function makeClient(routes: Record<string, unknown> = {}, code: Record<string, string> = {}) {
   const transport = new StubTransport(routes);
-  const client = new BgaClient({ transport });
-  return { transport, client };
+  const codeStub = stubCode(code);
+  const client = new BgaClient({ transport, codeFetch: codeStub.codeFetch });
+  return { transport, client, codeAsked: codeStub.asked };
 }
 
 export const ALL_REGISTRARS = [
@@ -79,16 +93,19 @@ export const ALL_REGISTRARS = [
   registerPickominoTools,
   registerDownforceTools,
   registerSechsnimmtTools,
+  registerGameActionsTool,
+  registerGameRulesTool,
+  registerPlayTool,
   registerPerformActionTool,
   registerAutoplayTools,
 ];
 
-export async function harnessFor(routes: Record<string, unknown> = {}) {
-  const { transport, client } = makeClient(routes);
+export async function harnessFor(routes: Record<string, unknown> = {}, code: Record<string, string> = {}) {
+  const { transport, client, codeAsked } = makeClient(routes, code);
   const harness = await createTestHarness((s) => {
     for (const r of ALL_REGISTRARS) r(s, client);
   });
-  return { transport, client, harness };
+  return { transport, client, harness, codeAsked };
 }
 
 /** The success envelope BGA wraps every XHR answer in. */
