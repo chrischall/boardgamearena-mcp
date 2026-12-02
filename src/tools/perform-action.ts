@@ -41,7 +41,9 @@ export function registerPerformActionTool(server: McpServer, client: BgaClient):
         'the action name as the game\'s BGA client calls it (e.g. actDiceChoice) and its arguments; the game ' +
         'and server come from the table. Booleans are sent as true/false and arrays as key[]. The preview shows ' +
         'the request, whose turn it is, whether the current state lists the action, and whether the table is ' +
-        `ranked. Prefer the typed tools (bga_cantstop_*, bga_pickomino_*, bga_downforce_*, bga_sechsnimmt_*). ${FRAMEWORK_DERIVED} ` +
+        'ranked. For any other game, read the action names and argument keys with bga_game_actions and the ' +
+        'values from bga_get_game_state; BGA refuses a wrong move with a message and plays nothing. Prefer the ' +
+        `typed tools where a game has them (bga_cantstop_*, bga_pickomino_*, bga_downforce_*, bga_sechsnimmt_*). ${FRAMEWORK_DERIVED} ` +
         `${RANKED_WARNING} ${GATE}`,
       annotations: moveAnnotations('Send a game action'),
       _meta: bgaMeta('change', { aliases: ['bga move', 'send game action', 'play move'] }),

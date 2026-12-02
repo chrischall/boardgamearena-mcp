@@ -200,15 +200,32 @@ export function turnOf(gd: Rec, me: string | undefined): TurnInfo {
   };
 }
 
+/** A state's "your turn" prompt as text: `${you}` becomes "you" ("You" first), other `${…}` are left. */
+function renderPrompt(t: string): string {
+  const s = t.replace(/\$\{you\}/g, 'you').trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 /** The framework-level keys of gamedatas; everything else is the game's own. */
 const FRAMEWORK_KEYS = new Set(['players', 'playerorder', 'gamestate', 'gamestates', 'notifications']);
 
 /** The brief view of a table's game state. */
-export function summarizeState(gd: Rec, rec: Rec, me: string | undefined): Rec {
+/**
+ * The brief view of a table's game state. `seat` is the hot-seat seat the gamedatas were read as (its
+ * private args), when one of the user's hot-seat seats is the one to act.
+ */
+export function summarizeState(gd: Rec, rec: Rec, me: string | undefined, seat?: string): Rec {
   const gs = asRec(gd.gamestate);
   const def = stateDef(gd);
   const turn = turnOf(gd, me);
   const ranked = isRanked(rec);
+  // Where several players act at once, gamestate.multiactive says who still has to.
+  const multi = turn.state_type === 'multipleactiveplayer' && Array.isArray(gs.multiactive) ? gs.multiactive.map(String) : undefined;
+  const yours = multi
+    ? multi.some((id) => id === me || id === seat)
+    : seat !== undefined || (turn.turn === 'yours' ? true : turn.turn === 'waiting' ? false : null);
+  const mine = str(def.descriptionmyturn);
+  const prompt = yours === true && mine ? renderPrompt(mine) : undefined;
   const players = Object.entries(phpAssoc(gd.players)).map(([id, p]) => {
     const pr = asRec(p);
     return {
@@ -236,9 +253,12 @@ export function summarizeState(gd: Rec, rec: Rec, me: string | undefined): Rec {
       ...(def.possibleactions !== undefined ? { possibleactions: def.possibleactions } : {}),
       ...(turn.active_player !== undefined ? { active_player: turn.active_player } : {}),
       ...(turn.active_player_name !== undefined ? { active_player_name: turn.active_player_name } : {}),
+      ...(multi ? { still_to_act: multi } : {}),
+      ...(prompt ? { prompt } : {}),
       args: gs.args,
     },
-    your_turn: turn.turn === 'yours' ? true : turn.turn === 'waiting' ? false : null,
+    your_turn: yours,
+    ...(seat !== undefined ? { viewing_as: { player_id: seat, hotseat: true } } : {}),
     players,
     playerorder: gd.playerorder,
     move_nbr: asRec(gd.notifications).move_nbr,

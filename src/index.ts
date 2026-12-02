@@ -19,6 +19,7 @@ import { registerCantStopTools } from './tools/cantstop.js';
 import { registerPickominoTools } from './tools/pickomino.js';
 import { registerDownforceTools } from './tools/downforce.js';
 import { registerSechsnimmtTools } from './tools/sechsnimmt.js';
+import { registerGameActionsTool } from './tools/game-actions.js';
 import { registerPerformActionTool } from './tools/perform-action.js';
 import { registerAutoplayTools } from './tools/autoplay.js';
 import { VERSION } from './version.js';
@@ -39,6 +40,7 @@ await runMcp({
     (server) => registerPickominoTools(server, client),
     (server) => registerDownforceTools(server, client),
     (server) => registerSechsnimmtTools(server, client),
+    (server) => registerGameActionsTool(server, client),
     (server) => registerPerformActionTool(server, client),
     (server) => registerAutoplayTools(server, client),
   ],

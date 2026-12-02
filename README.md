@@ -60,6 +60,7 @@ message saying to sign in.
 | `bga_list_tables` | Your tables in play: game, ranked or not, players, progression and whose turn (`view: "brief"` gives one line per table, your turn first) |
 | `bga_get_table` | One table record: status, ranked flag, game server, players, game page URL, and why it ended once archived |
 | `bga_get_game_state` | The live state: state name, possible actions and their args, whose turn, scores, plus the game's own fields as BGA sends them |
+| `bga_game_actions` | Any game: how it sends each action (the argument names, which are JSON, and the game's code around the call), read from the game's own client code. With `bga_get_game_state` and `bga_perform_action` it plays games no typed tool covers |
 | `bga_get_history` | The game log as text, newest moves with `last` |
 | `bga_cantstop_advise` | Can't Stop: the board per column, the exact chance the next roll busts, the dice choices ranked, and whether to continue or stop (rule of 28 plus the one-roll expectation) |
 | `bga_cantstop_choose_dice` | Can't Stop move: pick a dice pairing |
