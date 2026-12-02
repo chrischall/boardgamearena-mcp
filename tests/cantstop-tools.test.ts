@@ -243,6 +243,7 @@ describe('descriptions', () => {
       'bga_cantstop_choose_dice',
       'bga_cantstop_confirm_bust',
       'bga_cantstop_continue',
+      'bga_cantstop_play_recommended',
     ]);
     for (const tool of tools) {
       expect(tool.description, tool.name).toMatch(/RANKED/);

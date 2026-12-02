@@ -38,6 +38,10 @@ when a table is ranked.
   The move request shape comes from BGA's web client and had not been sent live
   when written — make the first move at an unranked table and check the page.
   An `unknown` status means the move may have been played: re-read, don't resend.
+- **Play a whole game (unranked tables only):** loop `bga_wait_for_turn
+  {table_id}` → `bga_cantstop_play_recommended {table_id}` (preview, then repeat
+  with `confirmToken`) until `bga_wait_for_turn` reports `ended`. Autoplay is
+  refused on ranked tables and when the ranked flag is unknown.
 
 ## Pickomino
 

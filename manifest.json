@@ -83,6 +83,14 @@
       "description": "Confirm a Can't Stop bust (confirm-gated; the preview says whether the table is ranked)"
     },
     {
+      "name": "bga_cantstop_play_recommended",
+      "description": "Play the advisor's recommended Can't Stop move (confirm-gated; refused on ranked tables)"
+    },
+    {
+      "name": "bga_wait_for_turn",
+      "description": "Wait until a table needs your move, the game ends, or a timeout"
+    },
+    {
       "name": "bga_pickomino_advise",
       "description": "Pickomino advice by exact maths: which face to keep, and whether to stop or roll on (no table read)"
     },
