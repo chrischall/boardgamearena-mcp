@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { renderLog, stateName } from '../src/tables.js';
+import { isRanked, renderLog, stateName } from '../src/tables.js';
 import { USER_ID, harnessFor, ok, payload } from './helpers.js';
 import { OPPONENT_ID, TABLE_ID, cantstopGamedatas, cantstopHistory, tableRecord } from './fixtures.js';
 
@@ -26,6 +26,31 @@ function body(result: unknown): Record<string, unknown> {
   expect(p.untrusted_content).toBe(true);
   return p;
 }
+
+describe('isRanked', () => {
+  // Live 2026-12-01: ranked tables had unranked "0" and options 201 "0"; a
+  // training-mode hot-seat table had unranked "0" too, but options 201 "1".
+  it('options 201 = "1" (training mode) is unranked, whatever the unranked field says', () => {
+    expect(isRanked({ unranked: '0', options: { '201': '1' } })).toBe(false);
+    expect(isRanked({ options: { '201': 1 } })).toBe(false);
+  });
+
+  it('reads the single-table shape too: 201 is {name: "Game mode", value} (0 Normal, 1 Friendly, 2 Arena)', () => {
+    expect(isRanked({ unranked: '0', options: { '201': { name: 'Game mode', value: '1' } } })).toBe(false);
+    expect(isRanked({ unranked: '0', options: { '201': { name: 'Game mode', value: '0' } } })).toBe(true);
+    expect(isRanked({ unranked: '0', options: { '201': { name: 'Game mode', value: '2' } } })).toBe(true);
+  });
+
+  it('options 201 = "0" with unranked "0" is ranked', () => {
+    expect(isRanked({ unranked: '0', options: { '201': '0' } })).toBe(true);
+  });
+
+  it('falls back to the unranked field, and unknown stays unknown', () => {
+    expect(isRanked({ unranked: '0' })).toBe(true);
+    expect(isRanked({ unranked: '1' })).toBe(false);
+    expect(isRanked({})).toBeUndefined();
+  });
+});
 
 describe('stateName', () => {
   it('maps gamestate.id through gamestates (gamestate.name is null on the wire)', () => {
@@ -138,7 +163,7 @@ describe('bga_list_tables', () => {
       { view: 'full' },
     );
     const p = body(result) as { tables: Array<Record<string, unknown>> };
-    expect(p.tables[0]).toMatchObject({ options: { '201': { value: '1' } }, unranked: '1', turn: 'yours' });
+    expect(p.tables[0]).toMatchObject({ options: { '201': '0' }, unranked: '1', turn: 'yours' });
   });
 
   it('view brief: one line per table, your turn first, "-- none" when empty', async () => {

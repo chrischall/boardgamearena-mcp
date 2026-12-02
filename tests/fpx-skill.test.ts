@@ -77,7 +77,7 @@ describe('boardgamearena-fpx skill files', () => {
     expect(skill).toContain('fpx trust clear fpx-bga');
   });
 
-  it('documents every verified request and marks moves framework-derived', () => {
+  it('documents every verified request and says which moves are live-verified', () => {
     for (const path of [
       'gameinprogress',
       'tablemanager/tablemanager/tableinfos.html?playersfilter=<me>&status=play',
@@ -88,8 +88,10 @@ describe('boardgamearena-fpx skill files', () => {
     ]) {
       expect(refs, path).toContain(path);
     }
-    expect(refs).toMatch(/framework-derived, NOT yet sent live/);
-    expect(skill).toMatch(/framework-derived/);
+    expect(refs).toMatch(/live-verified/);
+    expect(refs).toMatch(/client code only/);
+    expect(skill).toMatch(/verified live/);
+    expect(skill).toMatch(/client code only/);
   });
 });
 
@@ -269,6 +271,15 @@ for (const [name, shellPath, flags] of SHELLS) {
       const p = JSON.parse(r.stdout);
       expect(p.ranked).toBe(false);
       expect(p.action_listed).toBe(false);
+      expect(r.stderr).not.toMatch(/RANKED/);
+    });
+
+    it('a Friendly-mode table (option 201 value "1") is unranked even though unranked is "0"', () => {
+      // Live 2026-12-01: the single-table read sends 201 as {name: "Game mode", value}.
+      put('table', ok(tableRecord({ unranked: '0', options: { '201': { name: 'Game mode', value: '1' } } })));
+      const r = run(`bga_move ${TABLE_ID} actContinueChoice continue=false`);
+      expect(r.code).toBe(0);
+      expect(JSON.parse(r.stdout).ranked).toBe(false);
       expect(r.stderr).not.toMatch(/RANKED/);
     });
 
