@@ -11,6 +11,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { BgaClient } from '../client.js';
 import { adviseCantStop, bustProbability, normalizeBoard } from '../games/cantstop.js';
+import { phpAssoc } from '../client.js';
 import { gameRefOf, getGamedatas, getTableRecord, isRanked, stateName, turnOf, type Turn } from '../tables.js';
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta } from './hints.js';
@@ -21,7 +22,7 @@ import { GATE, asRec, gatedMove, moveAnnotations, readGameTable, str } from './m
 // Waiting
 
 export type WaitPoll =
-  | { kind: 'turn'; turn: Turn; state_name?: string; active_player?: string }
+  | { kind: 'turn'; turn: Turn; state_name?: string; active_player?: string; seat?: 'you' | 'hotseat' }
   | { kind: 'ended'; status: string; endgame_reason?: string };
 
 export interface WaitResult {
@@ -33,6 +34,7 @@ export interface WaitResult {
   state_name?: string;
   turn?: Turn;
   active_player?: string;
+  seat?: 'you' | 'hotseat';
   status?: string;
   endgame_reason?: string;
 }
@@ -89,6 +91,7 @@ export async function waitForTurn(o: WaitOptions): Promise<WaitResult> {
       turn: p.turn,
       ...(p.state_name !== undefined ? { state_name: p.state_name } : {}),
       ...(p.active_player !== undefined ? { active_player: p.active_player } : {}),
+      ...(p.seat !== undefined ? { seat: p.seat } : {}),
     };
     if (p.turn === 'yours' || p.turn === 'everyone') return { your_turn: true, timed_out: false, ...base };
     const left = o.timeoutMs - waited;
@@ -109,15 +112,29 @@ async function pollTable(client: BgaClient, tableId: number): Promise<WaitPoll> 
   const ref = gameRefOf(rec, tableId);
   const [gd, me] = await Promise.all([getGamedatas(client, ref), client.userId()]);
   const t = turnOf(gd, me);
+  const hotseat = t.turn === 'waiting' && t.active_player !== undefined && hotseatSeats(rec).includes(t.active_player);
   return {
     kind: 'turn',
-    turn: t.turn,
+    turn: hotseat ? 'yours' : t.turn,
+    ...(t.turn === 'yours' ? { seat: 'you' as const } : hotseat ? { seat: 'hotseat' as const } : {}),
     ...(t.state_name !== undefined ? { state_name: t.state_name } : {}),
     ...(t.active_player !== undefined ? { active_player: t.active_player } : {}),
   };
 }
 
 const DEFAULT_TIMEOUT_SECONDS = 120;
+
+/**
+ * The hot-seat seats of a table: extra players the signed-in user plays from the
+ * same account. BGA names them `_hotseat01`, `_hotseat02`… (regular usernames
+ * cannot start with "_"; the game page also marks them `type: "hotseat"`), and
+ * its client sends each seat's moves with `testuser=<seat id>`.
+ */
+export function hotseatSeats(rec: Record<string, unknown>): string[] {
+  return Object.entries(phpAssoc(rec.players))
+    .filter(([, p]) => /^_hotseat\d*$/.test(str(asRec(p).fullname) ?? ''))
+    .map(([id]) => id);
+}
 
 // ---------------------------------------------------------------------------
 // Tools
@@ -129,7 +146,7 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
       title: 'Wait for your turn',
       description: untrustedDescription(
         'Wait until a Board Game Arena table needs your move: polls the table every few seconds and returns as ' +
-          'soon as it is your turn (or a state where every player acts), when the game has ended (with the end ' +
+          'soon as it is your turn (or a hot-seat seat\'s, `seat: "hotseat"`, or a state where every player acts), when the game has ended (with the end ' +
           'reason), or at the timeout (default 120 s, max 600 s) with your_turn false — call again to keep ' +
           'waiting. Any game. Pair it with bga_cantstop_play_recommended to play a whole Can\'t Stop game. ' +
           `${RANKED_WARNING} Read-only.`,
@@ -179,8 +196,9 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
         "Play the advisor's recommended move for whatever Can't Stop decision is pending at a Board Game Arena " +
         'table: the top-ranked dice pairing (diceChoice), continue or stop as recommended (continueChoice), or ' +
         'confirming a bust (failConfirm) — the same choice bga_cantstop_advise ranks first, sent like the ' +
-        'hand-picked move tools. The preview names the move and the reason. Loop bga_wait_for_turn and this to ' +
-        'play a whole game. REFUSED on ranked tables (and when the ranked flag is unknown): autoplay is only for ' +
+        'hand-picked move tools. The preview names the move and the reason. At a hot-seat table it also plays the ' +
+        'hot-seat seats (from their own point of view, as BGA\'s hot-seat view does). Loop bga_wait_for_turn and ' +
+        'this to play a whole game. REFUSED on ranked tables (and when the ranked flag is unknown): autoplay is only for ' +
         `friendly / unranked tables. ${RANKED_WARNING} ${GATE}`,
       annotations: moveAnnotations("Can't Stop: play the recommended move"),
       _meta: bgaMeta('change', { aliases: ["play my can't stop turn", 'autoplay', 'play for me', 'make the best move'] }),
@@ -199,13 +217,19 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
           { hint: 'Use a friendly / unranked table, or decide the move yourself with bga_cantstop_advise.' },
         );
       }
-      if (str(asRec(plan.gd.gamestate).active_player) !== plan.me) {
+      const active = str(asRec(plan.gd.gamestate).active_player);
+      const asHotseat = active !== undefined && active !== plan.me && hotseatSeats(plan.rec).includes(active);
+      if (active !== plan.me && !asHotseat) {
         throw new McpToolError(`It is not your turn at table ${table_id}.`, {
           hint: 'bga_wait_for_turn waits until it is.',
         });
       }
+      // A hot-seat seat is played from its own point of view, as BGA's client does: testuser=<seat>.
+      const actor = asHotseat ? active! : plan.me;
+      const seatArgs = asHotseat ? { testuser: actor } : {};
+      const seatNote = asHotseat ? { seat: `hot-seat player ${actor} (played from your account, as BGA's hot-seat view does)` } : {};
       const state = stateName(plan.gd) ?? 'unknown';
-      const advice = adviseCantStop(plan.gd, plan.me);
+      const advice = adviseCantStop(plan.gd, actor);
       const gs = asRec(plan.gd.gamestate);
       const dice = Array.isArray(asRec(gs.args).dice) ? asRec(gs.args).dice : undefined;
       const common = {
@@ -223,9 +247,11 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
         return gatedMove(client, ctx, {
           ...common,
           action: 'actDiceChoice',
+          verified: true,
           summary: `${top.label} at Can't Stop table ${plan.ref.tableId} (the advisor's top choice)`,
-          gameArgs: { combo_id: top.combo_id, combo_side: top.combo_side },
+          gameArgs: { combo_id: top.combo_id, combo_side: top.combo_side, ...seatArgs },
           preview: {
+            ...seatNote,
             state,
             move: top.label,
             ...(dice ? { dice } : {}),
@@ -237,13 +263,15 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
         const c = advice.continue_or_stop!;
         const go = c.recommendation === 'continue';
         const label = go ? 'Roll again (continue)' : 'Stop and save this turn\'s progress';
-        const bust = bustProbability(normalizeBoard(plan.gd, plan.me).turn);
+        const bust = bustProbability(normalizeBoard(plan.gd, actor).turn);
         return gatedMove(client, ctx, {
           ...common,
           action: 'actContinueChoice',
+          verified: true,
           summary: `${label} at Can't Stop table ${plan.ref.tableId} (the advisor's recommendation)`,
-          gameArgs: { continue: go },
+          gameArgs: { continue: go, ...seatArgs },
           preview: {
+            ...seatNote,
             state,
             move: label,
             why: c.reason,
@@ -257,8 +285,8 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
           ...common,
           action: 'actFailConfirm',
           summary: `Confirm the bust at Can't Stop table ${plan.ref.tableId} (this turn's progress is lost)`,
-          gameArgs: {},
-          preview: { state, move: 'Confirm the bust: no pairing moves a climber', ...(dice ? { dice } : {}) },
+          gameArgs: { ...seatArgs },
+          preview: { ...seatNote, state, move: 'Confirm the bust: no pairing moves a climber', ...(dice ? { dice } : {}) },
         });
       }
       throw new McpToolError(`Table ${table_id} is in state ${state}: there is no Can't Stop decision to play.`, {

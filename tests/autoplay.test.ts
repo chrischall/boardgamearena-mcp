@@ -96,6 +96,36 @@ describe('bga_cantstop_play_recommended', () => {
     expect(res.isError).toBe(true);
   });
 
+  it('hot seat: plays the active hot-seat seat\'s move with testuser=<seat>, advised from that seat', async () => {
+    const HS = '1000009';
+    const rec = tableRecord({
+      players: {
+        [USER_ID]: { fullname: 'PlayerOne', table_order: '1' },
+        [HS]: { fullname: '_hotseat01', table_order: '2' },
+      },
+    });
+    const gd = { ...DICE_CHOICE, gamestate: { ...(DICE_CHOICE.gamestate as object), active_player: HS } };
+    h = await harnessFor(routes(gd, rec, { [ACT('actDiceChoice')]: ok(null) }));
+    const first = parseToolResult<Preview>(await h.harness.callTool('bga_cantstop_play_recommended', { table_id: TABLE_ID }));
+    expect(first.status).toBe('confirmation-required');
+    expect(JSON.stringify(first.preview)).toMatch(/hot-seat/i);
+    await h.harness.callTool('bga_cantstop_play_recommended', { table_id: TABLE_ID, confirmToken: first.confirmToken });
+    const sent = moves(h.transport);
+    expect(sent).toHaveLength(1);
+    expect(query(sent[0]!.path).get('testuser')).toBe(HS);
+  });
+
+  it('a normal (non-hot-seat) opponent\'s turn is still refused', async () => {
+    h = await harnessFor(routes(withState(5, { dice: firstRoll.dice, possibleMoves: firstRoll.possibleMoves }, OPPONENT_ID)));
+    const res = (await h.harness.callTool('bga_cantstop_play_recommended', { table_id: TABLE_ID })) as { isError?: boolean };
+    expect(res.isError).toBe(true);
+  });
+
+  it('your own move sends no testuser', async () => {
+    const { sent } = await playBoth(FAIL_CONFIRM, 'actFailConfirm');
+    expect(query(sent[0]!.path).has('testuser')).toBe(false);
+  });
+
   it('refuses when it is not your turn', async () => {
     h = await harnessFor(routes(withState(5, { dice: firstRoll.dice, possibleMoves: firstRoll.possibleMoves }, OPPONENT_ID)));
     const res = (await h.harness.callTool('bga_cantstop_play_recommended', { table_id: TABLE_ID })) as { isError?: boolean };
@@ -167,6 +197,14 @@ describe('bga_wait_for_turn', () => {
     h = await harnessFor(routes(DICE_CHOICE));
     const p = payload(await h.harness.callTool('bga_wait_for_turn', { table_id: TABLE_ID, timeout_seconds: 5 })) as Record<string, unknown>;
     expect(p).toMatchObject({ table_id: String(TABLE_ID), your_turn: true, state_name: 'diceChoice' });
+  });
+
+  it('counts a hot-seat seat\'s turn as yours (seat: hotseat)', async () => {
+    const HS = '1000009';
+    const rec = tableRecord({ players: { [USER_ID]: { fullname: 'PlayerOne' }, [HS]: { fullname: '_hotseat01' } } });
+    h = await harnessFor(routes(withState(5, { dice: firstRoll.dice, possibleMoves: firstRoll.possibleMoves }, HS), rec));
+    const p = payload(await h.harness.callTool('bga_wait_for_turn', { table_id: TABLE_ID, timeout_seconds: 5 })) as Record<string, unknown>;
+    expect(p).toMatchObject({ your_turn: true, seat: 'hotseat', active_player: HS });
   });
 
   it('reports a finished table as ended', async () => {
