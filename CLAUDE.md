@@ -120,8 +120,8 @@ generic reads and a generic action tool.
 - **Fixtures.** `docs/recon/*.json` are live Can't Stop captures used by tests.
   `tests/fixtures.ts` and `tests/helpers.ts` use synthetic tokens and ids. Never
   add a captured response containing real tokens or other players' private data.
-- **Testing.** Never call BGA live from tests or while developing. Use the
-  recon fixtures and `StubTransport` (tests/helpers.ts).
+- **Testing.** The tests run offline, on the recon fixtures and `StubTransport`
+  (tests/helpers.ts): CI has no BGA account.
 - **Game plugins sit under every tool** (docs/PLUGINS.md). One file per game,
   `src/plugins/<game>.ts`, default-exports a `GamePlugin` (src/plugin-sdk.ts,
   `apiVersion: 1`): actions (arguments, meaning, sending tool, verified), data
