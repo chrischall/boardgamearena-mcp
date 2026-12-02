@@ -88,9 +88,36 @@ when a table is ranked.
 
 ## Any game
 
-- `bga_perform_action {table_id, action, args}` — confirm-gated escape hatch for
-  an action no typed tool covers; the preview says whether the current state
-  lists it in `possibleactions`. Prefer the typed tools.
+Any BGA game can be played with four generic tools; prefer the typed tools where
+a game has them.
+
+1. `bga_game_rules {table_id}` — learn the game first: what it is, its ratings,
+   this table's settings (each with what it means; they change the rules), the
+   rules summary and strategy tips from the BGA wiki as text (`section` reads one
+   part; the headings are listed), and the most-liked rulebooks and videos.
+2. `bga_get_game_state {table_id}` — what is on offer now: the state, its
+   `prompt`, `possibleactions` and `args` (where the choices are, e.g. card ids).
+   Where several players act at once it lists `still_to_act`; at a hot-seat table
+   it reads as the seat to act (`viewing_as`) so that seat's private hand is there.
+3. `bga_game_actions {table_id}` — how the game's own client code sends each of
+   those actions: the argument names, which are JSON strings, and the code around
+   the call. When the call sits in a small method (`actChooseSpeed(e,t){…}`),
+   `via.callers` shows where it is called, which is where the values come from.
+4. `bga_perform_action {table_id, action, args}` — send it (confirm-gated). BGA
+   refuses a wrong move with a message and plays nothing: read it, fix, retry.
+
+For the games this MCP knows (Can't Stop, Pickomino, Downforce, 6 nimmt!) the
+same tools carry what was learned by playing them: `bga_get_game_state` adds
+`game_view` (the decoded position, notes, the typed tools), `bga_game_actions`
+marks each action's `known` live-verified arguments, and `bga_perform_action`
+checks them and fills in what the table holds. `bga_play_recommended {table_id}`
+plays the advisor's move at any game with one (Can't Stop, Pickomino, 6 nimmt!);
+the per-game `*_play_recommended` tools do the same for their own game.
+
+Heat (`heat`) was played this way end to end on 2026-12-01: `actPlan
+{cardIds: "[27,29]"}`, `actChooseSpeed {speed: 9, choice: "{\"27\":4,\"29\":5}"}`,
+`actReact {symbol: "cooldown", entries: "[\"gear\"]", n: 1}`, `actPassReact`,
+`actSlipstream {speed}`, `actCheckCorner`, `actDiscard {cardIds: "[]"}`.
 
 The request format is live-verified, but every Pickomino, Downforce and generic
 action name and argument comes from the games' own client code, NOT yet

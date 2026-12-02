@@ -38,8 +38,11 @@ generic reads and a generic action tool.
   is a GET `…/<action>.html?<args>&lock=<uuid>&table=<id>&noerrortracking=true`
   (plus `testuser=<seat>` for a hot-seat seat). A whole Can't Stop game
   (2026-12-01, 130 moves) verified the format and `actDiceChoice` /
-  `actContinueChoice`; those moves pass `verified: true` to `gatedMove`, which
-  drops `MOVE_CAVEAT`. A whole Pickomino hot-seat game verified `RollDice`,
+  `actContinueChoice`. Whether an action is verified lives in ONE place, its
+  game module's `ActionSpec.verified` (src/games/modules.ts); `gatedMove` reads
+  it and drops `MOVE_CAVEAT` for verified actions, whichever tool sends them
+  (typed, `bga_perform_action` or `bga_play_recommended`). `tests/game-modules.test.ts`
+  pins the verified list. A whole Pickomino hot-seat game verified `RollDice`,
   `getadie` and `getatile` (grill and steal). A whole Downforce
   hot-seat race verified `placeAuction`, `passAuction`, `placeSpeedCard`,
   `moveCar`, `jokerColorchosen` and `betColorchosen`. A whole 6 nimmt! hot-seat
@@ -54,7 +57,7 @@ generic reads and a generic action tool.
   `{name, values, value}`. `isRanked` reads both, then falls back to `unranked`.
 - **Hot seat.** Extra seats a user plays from their own account are named
   `_hotseat01`… in the table record; BGA's client sends their moves with
-  `testuser=<seat id>`. `bga_cantstop_play_recommended` and `bga_wait_for_turn`
+  `testuser=<seat id>`. `bga_play_recommended` (and the typed wrappers) and `bga_wait_for_turn`
   treat a hot-seat seat's turn as the user's.
 - **Pickomino has no board in gamedatas, only an op log** (`op`: `{op_id,
   op_op, op_args}`), which its client replays. `src/games/pickomino-state.ts`
@@ -89,6 +92,24 @@ generic reads and a generic action tool.
   add a captured response containing real tokens or other players' private data.
 - **Testing.** Never call BGA live from tests or while developing. Use the
   recon fixtures and `StubTransport` (tests/helpers.ts).
+- **Game modules sit under every tool** (src/games/modules.ts). A game module
+  holds the game's actions (arguments, meaning, typed tool, verified), data notes,
+  a position reader, an advisor (`recommend`, src/games/recommend.ts) and args
+  the table fills in (`fillArgs`, e.g. Pickomino `lastop`). The generic tools use
+  it: `bga_get_game_state` adds `game_view`, `bga_game_actions` adds `known`
+  specs and `game_notes`, `bga_perform_action` checks arguments and fills them,
+  `bga_play_recommended` runs the advisor. The typed `bga_<game>_play_recommended`
+  tools are wrappers over `playRecommended` (src/tools/play.ts). A new game =
+  a module (+ an advisor for autoplay); typed tools are optional sugar.
+- **Generic play.** `bga_game_actions` reads the game's public client code from
+  `x.boardgamearena.net/data/themereleases/current/games/<game>/<version>/`
+  (`modules/js/Game.js` for ES-module games, else `<game>.js`); the version comes
+  from the game page `/<gameserver>/<game>?table=<id>` (through the bridge).
+  `bga_game_rules` reads `gamelist/gameDetails.html?game=` (answers `{status,
+  results}`, not `data`) and the wiki's `Gamehelp<game>` / `Tips <game>` from
+  `en.doc.boardgamearena.com/api.php` (direct). Both direct fetches go through
+  the client's injectable `codeFetch` and are pinned to those URL shapes; tests
+  stub them with `stubCode` (tests/helpers.ts). Wiki text is untrusted.
 - Wire reference: `docs/BGA-API.md`. For shell access without the server, use
   `skills/boardgamearena-fpx/` (`scripts/bga.sh`, profile `bga`).
 
