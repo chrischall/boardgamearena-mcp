@@ -13,12 +13,11 @@ import {
   projectTable,
   summarizeState,
   turnOf,
-  type TurnInfo,
 } from '../tables.js';
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta, LOOKUP } from './hints.js';
 import { readAnnotations, tableIdArg } from './common.js';
-import { activeHotseat } from './moves.js';
+import { activeHotseat, classifyTurn, type SeatTurn } from './moves.js';
 import { gameModule, typedTools } from '../plugin-host/registry.js';
 
 type Rec = Record<string, unknown>;
@@ -37,15 +36,18 @@ function positionOf(read: (gd: Record<string, unknown>, actor: string | undefine
   }
 }
 
-type TableTurn = TurnInfo | { turn: 'not checked' };
+type TableTurn = SeatTurn | { turn: 'not checked' };
 
-/** Whose turn it is at each table (the first {@link MAX_TURN_CHECKS}); a failed read is `unknown`. */
+/**
+ * Whose turn it is at each table (the first {@link MAX_TURN_CHECKS}); a failed read is `unknown`. A hot-seat
+ * seat's turn, and a state where you or one of them is still to act, count as yours (as bga_wait_for_turn does).
+ */
 async function turnsFor(client: BgaClient, tables: Rec[], me: string): Promise<TableTurn[]> {
   const checked = await mapWithConcurrency(tables.slice(0, MAX_TURN_CHECKS), TURN_CONCURRENCY, async (t) => {
     try {
-      return turnOf(await getGamedatas(client, gameRefOf(t, String(t.id))), me);
+      return classifyTurn(t, await getGamedatas(client, gameRefOf(t, String(t.id))), me);
     } catch {
-      return { turn: 'unknown' } as TurnInfo;
+      return { turn: 'unknown' } as SeatTurn;
     }
   });
   return [...checked, ...tables.slice(MAX_TURN_CHECKS).map(() => ({ turn: 'not checked' as const }))];
@@ -54,7 +56,7 @@ async function turnsFor(client: BgaClient, tables: Rec[], me: string): Promise<T
 function briefStatus(t: TableTurn): string {
   switch (t.turn) {
     case 'yours':
-      return 'your turn';
+      return 'seat' in t && t.seat === 'hotseat' ? 'your turn (hot seat)' : 'your turn';
     case 'waiting': {
       const who = 'active_player_name' in t && t.active_player_name ? t.active_player_name.slice(0, 30) : undefined;
       return who ? `waiting on ${who}` : 'waiting on others';
@@ -78,8 +80,11 @@ export function registerTableTools(server: McpServer, client: BgaClient): void {
       description: untrustedDescription(
         'List the Board Game Arena tables you are playing at (status "play") — game, table id, ranked or not, ' +
           'players in seat order, progression — and whose turn it is at each (read from each game\'s state for up ' +
-          `to ${MAX_TURN_CHECKS} tables): "yours", "waiting" (with who), "everyone" (all players act at once) or ` +
-          '"unknown". Tables waiting on you are counted in `your_turn`. Use a table id with bga_get_game_state. ' +
+          `to ${MAX_TURN_CHECKS} tables): "yours" (with \`seat\`: "you", or "hotseat" for a hot-seat seat you ` +
+          'play), "waiting" (with who), "everyone" (all act at once, and BGA did not say who still has to) or ' +
+          '"unknown". Where several players act at once it is "yours" while you or one of your hot-seat seats ' +
+          'still has to act. Tables waiting on you are counted in `your_turn`. Use a table id with ' +
+          'bga_get_game_state. ' +
           'Read-only.',
       ),
       annotations: readAnnotations('List my Board Game Arena tables'),

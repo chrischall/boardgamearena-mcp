@@ -143,7 +143,7 @@ generic action still come only from each game's client code:
 make your first one at a friendly / unranked table, then check the game page.
 
 **Hot seat.** At a hot-seat table, the move tools play whichever of your seats is to move
-(BGA's `testuser`), and `bga_wait_for_turn` counts every one of them as your turn. Where
+(BGA's `testuser`), and `bga_wait_for_turn` and `bga_list_tables` count every one of them as your turn. Where
 everyone acts at once (a 6 nimmt! card, a Downforce auction), your own seat plays first,
 then each hot-seat seat still to act, from its own hand.
 Pickomino's moves fill in `lastop` (the last game operation) from the table.

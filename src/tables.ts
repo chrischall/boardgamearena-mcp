@@ -157,6 +157,14 @@ export function stateName(gd: Rec): string | undefined {
   return str(stateDef(gd).name) ?? str(asRec(gd.gamestate).name);
 }
 
+/** Table statuses of a game in play: realtime `play`, and turn-based `asyncplay` (live 2026-12-02). */
+const IN_PLAY = new Set(['play', 'asyncplay']);
+
+/** Whether a table status is a game in play (not before the start, not finished). */
+export function isInPlay(status: string | undefined): boolean {
+  return status !== undefined && IN_PLAY.has(status);
+}
+
 /** Whose move it is: mine, someone else's, several players' at once, or unknown. */
 export type Turn = 'yours' | 'waiting' | 'everyone' | 'unknown';
 

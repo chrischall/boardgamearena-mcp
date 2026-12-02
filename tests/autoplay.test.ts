@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseToolResult } from '@chrischall/mcp-utils/test';
-import { USER_ID, harnessFor, ok, payload } from './helpers.js';
+import { USER_ID, harnessFor, makeClient, ok, payload } from './helpers.js';
 import { OPPONENT_ID, TABLE_ID, cantstopGamedatas, cantstopHistory, tableRecord } from './fixtures.js';
 import { adviseCantStop } from '../src/games/cantstop.js';
-import { waitForTurn, type WaitPoll } from '../src/tools/autoplay.js';
+import { tablePoller, waitForTurn, type WaitPoll } from '../src/tools/autoplay.js';
+import { isInPlay } from '../src/tables.js';
 
 // Synthetic tables and players only. No call here reaches Board Game Arena.
 
@@ -217,5 +218,114 @@ describe('bga_wait_for_turn', () => {
     h = await harnessFor(routes(DICE_CHOICE, tableRecord({ status: 'archive', result: { endgame_reason: 'normal_end' } })));
     const p = payload(await h.harness.callTool('bga_wait_for_turn', { table_id: TABLE_ID, timeout_seconds: 5 })) as Record<string, unknown>;
     expect(p).toMatchObject({ ended: true, your_turn: false, endgame_reason: 'normal_end' });
+  });
+});
+
+describe('isInPlay', () => {
+  it('is true for play and asyncplay only', () => {
+    expect(isInPlay('play')).toBe(true);
+    expect(isInPlay('asyncplay')).toBe(true);
+    for (const s of ['init', 'open', 'asyncinit', 'asyncopen', 'setup', 'finished', 'archive', undefined]) expect(isInPlay(s)).toBe(false);
+  });
+});
+
+describe('waiting on a table that has not started', () => {
+  const clock = () => {
+    let t = 0;
+    return { now: () => t, sleep: async (ms: number) => void (t += ms) };
+  };
+  const tableReads = (t: { apiCalls: Array<{ path: string }> }) => t.apiCalls.filter((c) => c.path.startsWith(TABLE_PATH)).length;
+  const gdReads = (t: { apiCalls: Array<{ path: string }> }) => t.apiCalls.filter((c) => c.path.startsWith(GAMEDATAS)).length;
+
+  for (const status of ['init', 'open', 'asyncinit', 'asyncopen', 'setup']) {
+    it(`status ${status}: keeps polling the table record, and at the timeout says it has not started (not ended)`, async () => {
+      const { client, transport } = makeClient({ [TABLE_PATH]: ok(tableRecord({ status })) });
+      const r = await waitForTurn({ poll: tablePoller(client, TABLE_ID), timeoutMs: 12_000, intervalMs: 5_000, ...clock() });
+      expect(r).toMatchObject({ ended: false, your_turn: false, timed_out: true, started: false, status, polls: 4 });
+      expect(tableReads(transport)).toBe(4);
+      expect(gdReads(transport)).toBe(0);
+    });
+  }
+
+  it('a table that starts while waiting is then read for whose turn it is', async () => {
+    const seq = ['asyncopen', 'asyncopen', 'asyncplay'];
+    const { client } = makeClient({ [TABLE_PATH]: () => ok(tableRecord({ status: seq.shift() ?? 'asyncplay' })), [GAMEDATAS]: ok({ data: DICE_CHOICE }) });
+    const r = await waitForTurn({ poll: tablePoller(client, TABLE_ID), timeoutMs: 60_000, intervalMs: 5_000, ...clock() });
+    expect(r).toMatchObject({ your_turn: true, ended: false, polls: 3, state_name: 'diceChoice' });
+    expect(r).not.toHaveProperty('started');
+  });
+
+  it('bga_wait_for_turn: a pre-start table times out with started false and a "not started" hint', async () => {
+    h = await harnessFor({ [TABLE_PATH]: ok(tableRecord({ status: 'asyncopen' })) });
+    const p = payload(await h.harness.callTool('bga_wait_for_turn', { table_id: TABLE_ID, timeout_seconds: 1 })) as Record<string, unknown>;
+    expect(p).toMatchObject({ ended: false, your_turn: false, timed_out: true, started: false, status: 'asyncopen' });
+    expect(String(p.next)).toMatch(/not started/i);
+    expect(String(p.next)).not.toMatch(/over/i);
+  });
+
+  it('a finished table is ended', async () => {
+    const { client } = makeClient({ [TABLE_PATH]: ok(tableRecord({ status: 'finished' })) });
+    const r = await waitForTurn({ poll: tablePoller(client, TABLE_ID), timeoutMs: 60_000, intervalMs: 5_000, ...clock() });
+    expect(r).toMatchObject({ ended: true, status: 'finished', polls: 1 });
+  });
+});
+
+describe('bga_wait_for_turn request count', () => {
+  const clock = () => {
+    let t = 0;
+    return { now: () => t, sleep: async (ms: number) => void (t += ms) };
+  };
+  const count = (t: { apiCalls: Array<{ path: string }> }, path: string) => t.apiCalls.filter((c) => c.path.startsWith(path)).length;
+  const OPP_TURN = withState(5, { dice: firstRoll.dice, possibleMoves: firstRoll.possibleMoves }, OPPONENT_ID);
+
+  it('reads the table record once, then only gamedatas on each poll', async () => {
+    const seq = [OPP_TURN, OPP_TURN, OPP_TURN, DICE_CHOICE];
+    const { client, transport } = makeClient({ [TABLE_PATH]: ok(tableRecord()), [GAMEDATAS]: () => ok({ data: seq.shift() }) });
+    const r = await waitForTurn({ poll: tablePoller(client, TABLE_ID), timeoutMs: 60_000, intervalMs: 5_000, ...clock() });
+    expect(r).toMatchObject({ your_turn: true, polls: 4 });
+    expect(count(transport, TABLE_PATH)).toBe(1);
+    expect(count(transport, GAMEDATAS)).toBe(4);
+  });
+
+  it('re-reads the table record at the game-end state, and reports the end', async () => {
+    const gds = [OPP_TURN, withState(99, null, OPPONENT_ID)];
+    const recs = [tableRecord(), tableRecord({ status: 'archive', result: { endgame_reason: 'normal_end' } })];
+    const { client, transport } = makeClient({
+      [TABLE_PATH]: () => ok(recs.shift()),
+      [GAMEDATAS]: () => ok({ data: gds.shift() }),
+    });
+    const r = await waitForTurn({ poll: tablePoller(client, TABLE_ID), timeoutMs: 60_000, intervalMs: 5_000, ...clock() });
+    expect(r).toMatchObject({ ended: true, status: 'archive', endgame_reason: 'normal_end', polls: 2 });
+    expect(count(transport, TABLE_PATH)).toBe(2);
+    expect(count(transport, GAMEDATAS)).toBe(2);
+  });
+
+  it('re-reads the table record when a gamedatas read fails, and reports the end', async () => {
+    let n = 0;
+    const recs = [tableRecord(), tableRecord({ status: 'archive' })];
+    const { client, transport } = makeClient({
+      [TABLE_PATH]: () => ok(recs.shift()),
+      [GAMEDATAS]: () => (++n === 1 ? ok({ data: OPP_TURN }) : { status: 500, body: 'oops' }),
+    });
+    const r = await waitForTurn({ poll: tablePoller(client, TABLE_ID), timeoutMs: 60_000, intervalMs: 5_000, ...clock() });
+    expect(r).toMatchObject({ ended: true, status: 'archive', polls: 2 });
+    expect(count(transport, TABLE_PATH)).toBe(2);
+  });
+
+  it('a gamedatas failure at a table still in play is still an error', async () => {
+    const { client } = makeClient({ [TABLE_PATH]: ok(tableRecord()), [GAMEDATAS]: { status: 500, body: 'oops' } });
+    await expect(waitForTurn({ poll: tablePoller(client, TABLE_ID), timeoutMs: 60_000, intervalMs: 5_000, ...clock() })).rejects.toThrow();
+  });
+
+  it('a multi-active state where only a hot-seat seat is still to act is your turn', async () => {
+    const HS = '1000009';
+    const rec = tableRecord({ players: { [USER_ID]: { fullname: 'PlayerOne' }, [HS]: { fullname: '_hotseat01' } } });
+    const gd = {
+      gamestate: { id: 20, active_player: USER_ID, multiactive: [HS] },
+      gamestates: { '20': { name: 'bet', type: 'multipleactiveplayer' } },
+    };
+    const { client } = makeClient({ [TABLE_PATH]: ok(rec), [GAMEDATAS]: ok({ data: gd }) });
+    const r = await waitForTurn({ poll: tablePoller(client, TABLE_ID), timeoutMs: 60_000, intervalMs: 5_000, ...clock() });
+    expect(r).toMatchObject({ your_turn: true, seat: 'hotseat', state_name: 'bet' });
   });
 });

@@ -13,6 +13,7 @@ import {
   isRanked,
   rankedNote,
   stateName,
+  stateNote,
   str,
   tableIdArg,
   tableUrl,
@@ -62,7 +63,7 @@ function recommend(c: PlayContext): Recommendation {
   });
 }
 
-/** A move is only offered in its own state, on your turn. */
+/** A move is only offered in its own state, on your turn (or one of your hot-seat seats': `actor`). */
 async function readForMove(kit: ToolKit, tableId: number, expected: string): Promise<MovePlan> {
   const t = await kit.read(tableId);
   const state = stateName(t.gd) ?? 'unknown';
@@ -72,7 +73,7 @@ async function readForMove(kit: ToolKit, tableId: number, expected: string): Pro
     });
   }
   const active = str(asRec(t.gd.gamestate).active_player);
-  if (active !== t.me) {
+  if (active !== t.actor) {
     throw new McpToolError(`It is not your turn at table ${tableId}.`, {
       hint: 'bga_list_tables shows which tables are waiting on you.',
     });
@@ -136,15 +137,17 @@ export default definePlugin({
           .describe('Four dice (1-6) to rank as a what-if roll instead of the position on the table.'),
       },
       handler: async ({ table_id, dice }, kit) => {
-        const { rec, gd, me } = await kit.read(table_id);
+        const { rec, gd, me, actor } = await kit.read(table_id);
         const ranked = isRanked(rec);
-        const advice = adviseCantStop(gd, me, dice ? { dice } : {});
+        // Advised from the seat to act: yours, or the hot-seat seat whose turn it is.
+        const advice = adviseCantStop(gd, actor, dice ? { dice } : {});
         const url = tableUrl(rec);
         return bgaResult({
           table_id: String(table_id),
           ranked: ranked ?? 'unknown',
           ...(url ? { url } : {}),
           warning: ranked === false ? RANKED_WARNING : `${rankedNote(ranked)} ${RANKED_WARNING}`,
+          ...(actor !== me ? { seat: `hot-seat player ${actor} (played from your account, as BGA's hot-seat view does)` } : {}),
           ...advice,
         });
       },
@@ -200,6 +203,7 @@ export default definePlugin({
             move: label,
             columns: choice.columns,
             ...(Array.isArray(gsArgs.dice) ? { dice: gsArgs.dice } : {}),
+            ...stateNote(plan),
           },
           args: { table_id, combo_id, combo_side: side },
           confirmToken,
@@ -225,7 +229,7 @@ export default definePlugin({
       handler: async ({ table_id, choice, confirmToken }, kit) => {
         const plan = await readForMove(kit, table_id, 'continueChoice');
         const go = choice === 'continue';
-        const bust = bustProbability(normalizeBoard(plan.gd, plan.me).turn);
+        const bust = bustProbability(normalizeBoard(plan.gd, plan.actor).turn);
         const label = go ? 'Roll again (continue)' : 'Stop and save this turn\'s progress';
         return kit.send({
           action: 'actContinueChoice',
@@ -235,6 +239,7 @@ export default definePlugin({
           preview: {
             move: label,
             bust_chance_next_roll: `${(bust.probability * 100).toFixed(1)}% (${bust.bust_rolls} of ${bust.rolls} rolls)`,
+            ...stateNote(plan),
           },
           args: { table_id, choice },
           confirmToken,
@@ -261,7 +266,7 @@ export default definePlugin({
           summary: `Confirm the bust at Can't Stop table ${plan.ref.tableId} (this turn's progress is lost)`,
           plan,
           gameArgs: {},
-          preview: { move: 'Confirm the bust: this turn\'s progress is lost', ...(Array.isArray(dice) ? { dice } : {}) },
+          preview: { move: 'Confirm the bust: this turn\'s progress is lost', ...(Array.isArray(dice) ? { dice } : {}), ...stateNote(plan) },
           args: { table_id },
           confirmToken,
           next: NEXT,

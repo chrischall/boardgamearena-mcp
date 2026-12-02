@@ -38,7 +38,7 @@ import { extractJsonAfterMarker } from '@chrischall/mcp-utils/scrape';
 import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { phpAssoc, type BgaClient, type QueryValue } from '../client.js';
-import { getTableRecord, isRanked, projectTable } from '../tables.js';
+import { getTableRecord, isInPlay, isRanked, projectTable } from '../tables.js';
 import { canPlayPremium, getAccount } from '../account.js';
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta } from './hints.js';
@@ -394,7 +394,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
         after = undefined;
       }
       const status = after ? str(after.rec.status) : undefined;
-      const started = status === 'play' || status === 'asyncplay';
+      const started = isInPlay(status);
       const speed = after ? optionValue(after.rec, SPEED_OPTION) : undefined;
       return minifiedResult({
         status: 'created',
@@ -543,7 +543,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
     warn: (rec, me) =>
       !(me in phpAssoc(rec.players))
         ? 'You are not seated at this table, so there is nothing to leave.'
-        : ['play', 'asyncplay'].includes(str(rec.status) ?? '')
+        : isInPlay(str(rec.status))
           ? 'This game is IN PLAY: leaving now abandons it, which Board Game Arena penalises (and may count as a loss).'
           : undefined,
   });

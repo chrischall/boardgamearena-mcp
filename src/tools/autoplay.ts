@@ -10,18 +10,20 @@ import { currentCallSignal } from '@chrischall/mcp-utils';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { BgaClient } from '../client.js';
-import { gameRefOf, getGamedatas, getTableRecord, turnOf, type Turn } from '../tables.js';
+import { gameRefOf, getGamedatas, getTableRecord, isInPlay, stateName, type GameRef, type Turn } from '../tables.js';
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta } from './hints.js';
 import { readAnnotations, tableIdArg } from './common.js';
-import { asRec, hotseatSeats, stillToAct, str } from './moves.js';
+import { asRec, classifyTurn, str } from './moves.js';
 
 // ---------------------------------------------------------------------------
 // Waiting
 
 export type WaitPoll =
   | { kind: 'turn'; turn: Turn; state_name?: string; active_player?: string; seat?: 'you' | 'hotseat' }
-  | { kind: 'ended'; status: string; endgame_reason?: string };
+  | { kind: 'ended'; status: string; endgame_reason?: string }
+  /** The table is still being set up or filled (`open`, `asyncopen`, …): keep waiting. */
+  | { kind: 'not_started'; status: string };
 
 export interface WaitResult {
   your_turn: boolean;
@@ -33,6 +35,8 @@ export interface WaitResult {
   turn?: Turn;
   active_player?: string;
   seat?: 'you' | 'hotseat';
+  /** False while the table has not started yet (only then). */
+  started?: false;
   status?: string;
   endgame_reason?: string;
 }
@@ -82,6 +86,14 @@ export async function waitForTurn(o: WaitOptions): Promise<WaitResult> {
         ...(p.endgame_reason !== undefined ? { endgame_reason: p.endgame_reason } : {}),
       };
     }
+    if (p.kind === 'not_started') {
+      const base = { ended: false, started: false as const, polls, waited_ms: waited, status: p.status };
+      const left = o.timeoutMs - waited;
+      if (left <= 0) return { your_turn: false, timed_out: true, ...base };
+      o.signal?.throwIfAborted();
+      await sleep(Math.min(o.intervalMs, left), o.signal);
+      continue;
+    }
     const base = {
       ended: false,
       polls,
@@ -99,38 +111,59 @@ export async function waitForTurn(o: WaitOptions): Promise<WaitResult> {
   }
 }
 
-/** Table statuses of a game in play: realtime, and turn-based (`asyncplay`, live 2026-12-02). */
-const IN_PLAY = new Set(['play', 'asyncplay']);
+/** Table statuses before the game starts: being set up, or open for players to join. */
+const NOT_STARTED = new Set(['init', 'open', 'asyncinit', 'asyncopen', 'setup', 'tournamentopen']);
 
-/** One poll of a table: ended (not in play), or whose turn it is. */
-async function pollTable(client: BgaClient, tableId: number): Promise<WaitPoll> {
-  const rec = await getTableRecord(client, tableId);
-  const status = str(rec.status) ?? 'unknown';
-  if (!IN_PLAY.has(status)) {
-    const reason = str(asRec(rec.result).endgame_reason);
-    return { kind: 'ended', status, ...(reason !== undefined ? { endgame_reason: reason } : {}) };
-  }
-  const ref = gameRefOf(rec, tableId);
-  const [gd, me] = await Promise.all([getGamedatas(client, ref), client.userId()]);
-  const t = turnOf(gd, me);
-  const seats = hotseatSeats(rec);
-  // Where several act at once, 'everyone' is only the user's turn while the user or one of their
-  // hot-seat seats is still to act: once they have all played, it waits on the others.
-  const multi = stillToAct(gd);
-  let turn: Turn = t.turn;
-  let seat: 'you' | 'hotseat' | undefined;
-  if (multi !== undefined) {
-    if (multi.includes(me)) [turn, seat] = ['yours', 'you'];
-    else if (multi.some((id) => seats.includes(id))) [turn, seat] = ['yours', 'hotseat'];
-    else turn = 'waiting';
-  } else if (t.turn === 'yours') seat = 'you';
-  else if (t.turn === 'waiting' && t.active_player !== undefined && seats.includes(t.active_player)) [turn, seat] = ['yours', 'hotseat'];
-  return {
-    kind: 'turn',
-    turn,
-    ...(seat !== undefined ? { seat } : {}),
-    ...(t.state_name !== undefined ? { state_name: t.state_name } : {}),
-    ...(t.active_player !== undefined ? { active_player: t.active_player } : {}),
+/** The game-end state: the table record says how it ended (and soon leaves play). */
+const isGameEnd = (gd: Record<string, unknown>) => stateName(gd) === 'gameEnd' || str(asRec(gd.gamestate).id) === '99';
+
+/**
+ * The poll for one table, across the polls of one wait. The table record is read on the first poll, again at
+ * the game-end state or when a gamedatas read fails, and on every poll while the table has not started; once
+ * the game is in play each poll reads gamedatas only.
+ */
+export function tablePoller(client: BgaClient, tableId: number): () => Promise<WaitPoll> {
+  let table: { rec: Record<string, unknown>; ref: GameRef; me: string } | undefined;
+  /** Read the table record: a poll result when it is not in play, else undefined (and `table` is set). */
+  const readRecord = async (): Promise<WaitPoll | undefined> => {
+    table = undefined;
+    const rec = await getTableRecord(client, tableId);
+    const status = str(rec.status) ?? 'unknown';
+    if (NOT_STARTED.has(status)) return { kind: 'not_started', status };
+    if (!isInPlay(status)) {
+      // finished, archive, or anything else not in play and not before it: the game is over.
+      const reason = str(asRec(rec.result).endgame_reason);
+      return { kind: 'ended', status, ...(reason !== undefined ? { endgame_reason: reason } : {}) };
+    }
+    table = { rec, ref: gameRefOf(rec, tableId), me: await client.userId() };
+    return undefined;
+  };
+  return async () => {
+    if (table === undefined) {
+      const r = await readRecord();
+      if (r) return r;
+    }
+    let gd: Record<string, unknown>;
+    try {
+      gd = await getGamedatas(client, table!.ref);
+    } catch (e) {
+      // The game may have ended (or moved): the record says. Still in play, the failure stands.
+      const r = await readRecord();
+      if (r) return r;
+      throw e;
+    }
+    if (isGameEnd(gd)) {
+      const r = await readRecord();
+      if (r) return r;
+    }
+    const t = classifyTurn(table!.rec, gd, table!.me);
+    return {
+      kind: 'turn',
+      turn: t.turn,
+      ...(t.seat !== undefined ? { seat: t.seat } : {}),
+      ...(t.state_name !== undefined ? { state_name: t.state_name } : {}),
+      ...(t.active_player !== undefined ? { active_player: t.active_player } : {}),
+    };
   };
 }
 
@@ -148,7 +181,8 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
         'Wait until a Board Game Arena table needs your move: polls the table every few seconds and returns as ' +
           'soon as it is your turn (or a hot-seat seat\'s, `seat: "hotseat"`, or a state where several players act at once and you or a hot-seat seat still has to), when the game has ended (with the end ' +
           'reason), or at the timeout (default 120 s, max 600 s) with your_turn false — call again to keep ' +
-          'waiting. Any game. Pair it with bga_play_recommended to play a whole game of one this MCP advises. ' +
+          'waiting. A table that has not started yet (open, setup …) is not over: it keeps waiting and times out ' +
+          'with `started: false`. Any game. Pair it with bga_play_recommended to play a whole game of one this MCP advises. ' +
           `${RANKED_WARNING} Read-only.`,
       ),
       annotations: readAnnotations('Wait for your turn'),
@@ -174,14 +208,16 @@ export function registerAutoplayTools(server: McpServer, client: BgaClient): voi
     async ({ table_id, timeout_seconds, poll_seconds }) => {
       const signal = currentCallSignal();
       const r = await waitForTurn({
-        poll: () => pollTable(client, table_id),
+        poll: tablePoller(client, table_id),
         timeoutMs: (timeout_seconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000,
         intervalMs: (poll_seconds ?? 5) * 1000,
         ...(signal ? { signal } : {}),
       });
       const next = r.ended
         ? 'The game is over: bga_get_table has the result.'
-        : r.your_turn
+        : r.started === false
+          ? `The game has not started yet (table status ${r.status}): call bga_wait_for_turn again to keep waiting, or bga_get_table to see who has joined.`
+          : r.your_turn
           ? 'It is your move: bga_get_game_state, or bga_play_recommended at a game this MCP advises.'
           : 'Not your turn yet: call bga_wait_for_turn again to keep waiting.';
       return bgaResult({ table_id: String(table_id), ...r, next });
