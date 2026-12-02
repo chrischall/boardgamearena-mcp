@@ -1,6 +1,7 @@
 // Can't Stop — board normalization and the advisor's maths.
 //
-// Wire facts (docs/PLAN.md, verified live 2026-12-01, docs/recon):
+// Wire facts (docs/BGA-API.md "Can't Stop", verified live 2026-12-01 against the
+// captures in docs/recon/cantstop-*.json):
 // - gamedatas `columns` = {column: {playerId | "0": height}}; key "0" is the
 //   neutral (this-turn) climbers. PHP sends a column whose only key is "0" as a
 //   list (`["8"]` = {"0":"8"}), and no markers at all as `[]` — phpAssoc.
@@ -11,7 +12,7 @@
 //   both}; column = sum of the pair; `both:true` is one choice sent as side 0.
 // - `required_column_count` columns win the game.
 //
-// Everything here is pure: no I/O, no BGA field read that the plan does not list.
+// Everything here is pure: no I/O, no BGA field read that docs/BGA-API.md does not list.
 
 import { phpAssoc } from '../client.js';
 import { stateName } from '../tables.js';

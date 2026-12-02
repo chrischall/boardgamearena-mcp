@@ -254,6 +254,54 @@ describe('bga_list_tables', () => {
   });
 });
 
+describe('bga_list_tables include_open (tables not yet started)', () => {
+  const list = (tables: unknown) => ok({ tables });
+  const byStatus = (play: unknown, open: unknown) => (init: { path: string }) => {
+    const q = new URLSearchParams(init.path.split('?')[1]);
+    return q.get('status') === 'open' ? open : play;
+  };
+
+  it('also asks for MY open tables, merges them without duplicates, and does not read a turn at them', async () => {
+    const openRec = tableRecord({ id: '900000005', status: 'asyncopen', gameserver: undefined });
+    const routes = {
+      [LIST_PATH]: byStatus(
+        list({ [String(TABLE_ID)]: tableRecord() }),
+        list({ [String(TABLE_ID)]: tableRecord(), '900000005': openRec }),
+      ),
+      [GAMEDATAS]: ok({ data: cantstopGamedatas }),
+    };
+    const { result, transport } = await call(routes, 'bga_list_tables', { include_open: true });
+    const lists = transport.apiCalls.filter((c) => c.path.startsWith(LIST_PATH)).map((c) => c.path);
+    expect(lists).toEqual([`${LIST_PATH}?playersfilter=${USER_ID}&status=play`, `${LIST_PATH}?playersfilter=${USER_ID}&status=open`]);
+    const p = body(result) as { tables: Array<Record<string, unknown>>; count: number };
+    expect(p.tables.map((t) => t.id)).toEqual([String(TABLE_ID), '900000005']);
+    expect(p.count).toBe(2);
+    expect(p.tables[1]).toMatchObject({ status: 'asyncopen', turn: 'not started' });
+    expect(transport.apiCalls.filter((c) => c.path.startsWith(GAMEDATAS))).toHaveLength(1);
+  });
+
+  it('brief view says "not started"', async () => {
+    const routes = {
+      [LIST_PATH]: byStatus(list([]), list({ '900000005': tableRecord({ id: '900000005', status: 'open' }) })),
+    };
+    const { result } = await call(routes, 'bga_list_tables', { include_open: true, view: 'brief' });
+    const p = body(result) as { data: string[] };
+    expect(p.data).toEqual(['cantstop table 900000005 (unranked) — no date — not started']);
+  });
+
+  it('a failed open-table read still returns the tables in play, with a note', async () => {
+    const routes = {
+      [LIST_PATH]: byStatus(list({ [String(TABLE_ID)]: tableRecord() }), { status: '0', error: 'Timeout' }),
+      [GAMEDATAS]: ok({ data: cantstopGamedatas }),
+    };
+    const { result } = await call(routes, 'bga_list_tables', { include_open: true });
+    expect(result.isError).toBeFalsy();
+    const p = body(result) as { tables: Array<Record<string, unknown>>; open_note?: string };
+    expect(p.tables.map((t) => t.id)).toEqual([String(TABLE_ID)]);
+    expect(p.open_note).toMatch(/open tables/);
+  });
+});
+
 describe('bga_get_table', () => {
   it('reads one table record and projects it, with the end reason when archived', async () => {
     const rec = tableRecord({ status: 'archive', result: { endgame_reason: 'didntstart_players_left' } });
@@ -312,6 +360,29 @@ describe('bga_get_game_state', () => {
     expect(p.game_data).toMatchObject({ columns: cantstopGamedatas.columns, required_column_count: 3 });
     expect(p.game_data).not.toHaveProperty('gamestates');
     expect(p.game_data).not.toHaveProperty('players');
+  });
+
+  it('brief: game data over 20,000 chars comes back as an outline with a pointer to bga_game_data', async () => {
+    // A synthetic card catalogue big enough to bury the state (the cap bga_game_data uses).
+    const cards = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [String(1000 + i), { name: `Card ${i}`, text: 'x'.repeat(60), cost: i % 7 }]));
+    const big = { ...cantstopGamedatas, cards };
+    expect(JSON.stringify(cards).length).toBeGreaterThan(20_000);
+    const { result } = await call({ [TABLE_PATH]: ok(tableRecord()), [GAMEDATAS]: ok({ data: big }) }, 'bga_get_game_state', { table_id: TABLE_ID });
+    const p = body(result);
+    expect(p).not.toHaveProperty('game_data');
+    const o = p.game_data_outline as Record<string, unknown>;
+    expect(o.cards).toMatchObject({ type: 'object', size: 400, keys: expect.arrayContaining(['1000']), each: { keys: ['name', 'text', 'cost'] } });
+    expect(o).toHaveProperty('columns');
+    expect(o).not.toHaveProperty('gamestates');
+    expect(String(p.game_data_note)).toMatch(/bga_game_data/);
+    expect(String(p.game_data_note)).toMatch(/path/);
+    // The state itself is still all there.
+    expect(p.state).toMatchObject({ name: 'continueChoice' });
+    expect(JSON.stringify(p).length).toBeLessThan(20_000);
+    // view: "full" is unchanged: everything, as sent.
+    await h!.harness.close();
+    const full = body((await call({ [TABLE_PATH]: ok(tableRecord()), [GAMEDATAS]: ok({ data: big }) }, 'bga_get_game_state', { table_id: TABLE_ID, view: 'full' })).result);
+    expect(full.cards).toEqual(cards);
   });
 
   it('full: gamedatas as sent, plus state_name', async () => {

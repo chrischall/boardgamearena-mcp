@@ -22,7 +22,8 @@ when a table is ranked.
   is ranked, and whose turn it is (`turn`: yours / waiting / everyone / unknown).
 - **What is going on at a table?** `bga_get_game_state {table_id}` — the current
   state by name, the choices on offer (`state.args`), whose turn, scores, and the
-  game's own fields under `game_data`. `bga_get_table` for the table record;
+  game's own fields under `game_data` (when they pass 20,000 chars, an outline in
+  `game_data_outline`: read a part with `bga_game_data {table_id, path}`). `bga_get_table` for the table record;
   `bga_get_history` for the game log as text (`last` = newest N moves).
 
 ## Can't Stop

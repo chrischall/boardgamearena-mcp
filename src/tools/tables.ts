@@ -36,7 +36,7 @@ function positionOf(read: (gd: Record<string, unknown>, actor: string | undefine
   }
 }
 
-type TableTurn = SeatTurn | { turn: 'not checked' };
+type TableTurn = SeatTurn | { turn: 'not checked' } | { turn: 'not started' };
 
 /**
  * Whose turn it is at each table (the first {@link MAX_TURN_CHECKS}); a failed read is `unknown`. A hot-seat
@@ -53,6 +53,14 @@ async function turnsFor(client: BgaClient, tables: Rec[], me: string): Promise<T
   return [...checked, ...tables.slice(MAX_TURN_CHECKS).map(() => ({ turn: 'not checked' as const }))];
 }
 
+/** Whose turn at each table; a table from the open-table read has not started, so no game state is read for it. */
+async function turnsWithOpen(client: BgaClient, tables: Rec[], openIds: Set<string>, me: string): Promise<TableTurn[]> {
+  const inPlay = tables.filter((t) => !openIds.has(String(t.id)));
+  const turns = await turnsFor(client, inPlay, me);
+  let i = 0;
+  return tables.map((t) => (openIds.has(String(t.id)) ? { turn: 'not started' as const } : turns[i++]!));
+}
+
 function briefStatus(t: TableTurn): string {
   switch (t.turn) {
     case 'yours':
@@ -65,6 +73,8 @@ function briefStatus(t: TableTurn): string {
       return 'everyone to act';
     case 'not checked':
       return 'turn not checked';
+    case 'not started':
+      return 'not started';
     default:
       return 'turn unknown';
   }
@@ -85,7 +95,8 @@ export function registerTableTools(server: McpServer, client: BgaClient): void {
           '"unknown". Where several players act at once it is "yours" while you or one of your hot-seat seats ' +
           'still has to act. Tables waiting on you are counted in `your_turn`. Use a table id with ' +
           'bga_get_game_state. ' +
-          'Read-only.',
+          'include_open true also lists your tables not yet started (open for players, turn "not started"): use it to ' +
+          'check whether a table you just created or joined exists. Read-only.',
       ),
       annotations: readAnnotations('List my Board Game Arena tables'),
       _meta: bgaMeta('whats-new', {
@@ -102,11 +113,15 @@ export function registerTableTools(server: McpServer, client: BgaClient): void {
               'per table, "<game> table <id> (ranked|unranked) — no date — <your turn|waiting on …|…>", your ' +
               'turn first, plus "-- none" when there are no tables.',
           ),
+        include_open: z
+          .boolean()
+          .optional()
+          .describe('Also list your tables that have not started yet (open for players to join). Default false: tables in play only.'),
       }),
     },
-    async ({ view }) => {
-      const { me, tables } = await listMyTables(client);
-      const turns = await turnsFor(client, tables, me);
+    async ({ view, include_open }) => {
+      const { me, tables, openIds, openError } = await listMyTables(client, { includeOpen: include_open === true });
+      const turns = await turnsWithOpen(client, tables, openIds, me);
       const rows = tables.map((t, i) => ({ t, turn: turns[i]! }));
       if (view === 'brief') {
         const ordered = [...rows.filter((r) => r.turn.turn === 'yours'), ...rows.filter((r) => r.turn.turn !== 'yours')];
@@ -115,6 +130,7 @@ export function registerTableTools(server: McpServer, client: BgaClient): void {
           const tag = p.ranked === true ? ' (ranked)' : p.ranked === false ? ' (unranked)' : '';
           return briefLine(`${String(p.game ?? 'game')} table ${String(p.id)}${tag}`, undefined, briefStatus(turn));
         });
+        if (openError !== undefined) lines.push('-- your open tables could not be read: only tables in play are listed');
         return bgaResult(lines.length ? lines : ['-- none']);
       }
       const full = view === 'full';
@@ -123,7 +139,8 @@ export function registerTableTools(server: McpServer, client: BgaClient): void {
         tables: out,
         count: out.length,
         your_turn: rows.filter((r) => r.turn.turn === 'yours').length,
-        ...(tables.length > MAX_TURN_CHECKS
+        ...(openError !== undefined ? { open_note: `Your open tables could not be read (${openError}): only tables in play are listed.` } : {}),
+        ...(rows.some((r) => r.turn.turn === 'not checked')
           ? { turn_note: `Whose turn was read for the first ${MAX_TURN_CHECKS} tables only ("not checked" on the rest).` }
           : {}),
       });
@@ -170,7 +187,8 @@ export function registerTableTools(server: McpServer, client: BgaClient): void {
           .optional()
           .describe(
             'brief (default): the state (id, name, type, possible actions, args, active player), your_turn, ' +
-              'players, move number and the game\'s own fields under game_data; "full": the whole gamedatas as ' +
+              'players, move number and the game\'s own fields under game_data (over 20,000 chars: game_data_outline ' +
+              'instead; read a part with bga_game_data {path}); "full": the whole gamedatas as ' +
               'BGA sends it (state definitions included) plus state_name and the table summary.',
           ),
       }),

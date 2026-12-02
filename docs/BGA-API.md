@@ -54,13 +54,15 @@ In both modes the game's public client code (`x.boardgamearena.net`) and the wik
 - The same page carries the signed-in user id as `'user_id': '<digits>'`. It is
   also the `current_player_id` global.
 - Every XHR sends `X-Request-Token: <token>` and `X-Requested-With: XMLHttpRequest`.
-- **Signed out**: through the bridge, the page has no token. Anonymous pages do carry
-  a token, with a negative `user_id`, so in direct mode a page without a positive
-  `user_id` counts as signed out.
+- **Signed out**: an anonymous visitor's page still carries a request token, with a
+  negative `user_id`. So in both modes a page without a token, or without a positive
+  `user_id`, counts as signed out (`BgaSessionError`); in direct mode the server signs
+  in again once first.
 - The token is read once per process (single-flight). The server re-reads it and
   retries exactly once after any of: HTTP 401/403, an HTML page where JSON was
-  expected (BGA's sign-in page), or a failure envelope whose `error` mentions the
-  token.
+  expected (BGA's sign-in page), or a stale-token failure envelope: `code` 806, or an
+  `error` naming the request token (`/request.?token/i`). A game's own refusal that
+  mentions tokens ("You do not have enough tokens to do this") is not retried.
 
 ## Envelope
 
@@ -77,6 +79,7 @@ In both modes the game's public client code (`x.boardgamearena.net`) and the wik
 | Purpose | Request | Answer |
 |---|---|---|
 | My tables | `GET tablemanager/tablemanager/tableinfos.html?playersfilter=<userId>&status=play` | `data.tables` (keyed by table id; may be `[]`) + `data.tableorder` |
+| My tables not started | the same with `status=open` (`bga_list_tables {include_open: true}` sends both and merges them by id) | as above. Whether `status=play` already returns a table still open is not checked live; the open read is the safe check after an unconfirmed create |
 | My account | `GET account/account/getInfo.html` | `data` = the account: `id, fullname, is_premium ("1"/"0"), is_beginner, karma, played, game_access_list` (keyed by game id; `[]` when empty) — plus personal fields (email, birthdate, city, gender, age…) that `bga_whoami` never returns. Verified live 2026-12-02 |
 | One table | `GET table/table/tableinfos.html?id=<tableId>` | `data` = the table record, plus `result.endgame_reason` once archived (e.g. `didntstart_players_left`) |
 | Game state | `GET <gameserver>/<game>/<game>/gamedatas.html?table=<tableId>` | `data.data` = gamedatas |
@@ -149,6 +152,18 @@ it started). Accept was only seen **refused** (no start pending), so its preview
   `bga_find_tables` and the join preview show them as `restrictions`.
 - Tournament tables (`tournamentopen`) are seated by their tournament, so
   `bga_find_tables` leaves them out.
+- **Checking what create made.** `bga_create_table` reads the new table back and
+  compares its game mode (`isRanked`) and its speed class (option 200 below 10 =
+  realtime, 10 and up = turn-based) with the request. A difference is `status:
+  "partial"` with a warning that points at `bga_leave_table`. 200 = 9 on a Friendly
+  realtime table is still realtime, so it is not a difference.
+- **Previews carry no other player's text.** The join / start / accept / leave
+  previews and the create result show ids, seat counts, the ranked flag, status, speed
+  and restriction kinds (`group only`, without the group's name), never player names.
+  BGA's answer comes back as `bga_answer` only when it is a string, number or boolean.
+  `bga_find_tables` returns names inside the untrusted envelope.
+- The game catalogue (`game_list`) is parsed once and kept for an hour; the account is
+  read only for a premium game's create preview.
 - The lobby also knows `expressStart`, `changeWantedPlayers {minp, maxp}`,
   `fireplayer {player}` and `invitePlayer {player: <id>}` for a real player; the
   server does not send them.
@@ -167,9 +182,14 @@ it started). Accept was only seen **refused** (no start pending), so its preview
   &format=json&formatversion=2&redirects=1&prop=wikitext&page=<title>` with
   `Gamehelp<game>` (the rules summary the game panel shows) or `Tips <game>` (strategy;
   only some games). A missing page answers 200 with `{error: {code: "missingtitle"}}`.
+  When a wiki read fails (unreachable, HTTP 5xx), `bga_game_rules` still returns the
+  gameDetails fields with `rules_unavailable` / `tips_unavailable` (the reason) and does
+  not cache that answer. Wikitext is player-written: `src/wiki.ts` parses headings by
+  counting `=` and keeps its inline regexes linear, so a crafted line cannot stall it.
 - **Client code** (public): the game page `/<gameserver>/<game>?table=<id>` names
   `themereleases/current/games/<game>/<version>/`; the code is `<game>.js` or, for
-  ES-module games, `modules/js/Game.js`. Games send actions through `ajaxcall` on
+  ES-module games, `modules/js/Game.js`. The version and file list are remembered per
+  table for 5 minutes (the page is large), the code per game version. Games send actions through `ajaxcall` on
   `"<action>.html"`, `bgaPerformAction`, or `this.bga.actions.performAction` (the newer
   framework call; it is `ajaxcall` underneath, same wire format). List values are often
   `JSON.stringify`-ed (sent as one JSON string). `bga_game_actions` finds the calls by
@@ -325,9 +345,11 @@ both seats): the format above, `actDiceChoice` and `actContinueChoice` (`true` a
   actions omit the field, so a caller must treat it as optional. This changed with the
   Can't Stop autoplay (#2): before it, every preview carried `caveat`.
 - **Outcomes.** A move answers with the same envelope. A refusal envelope or a 4xx
-  means nothing was played, and the error is returned. A 5xx or a bridge timeout
-  after sending is an unknown outcome (`WriteOutcomeUnknownError`): the move may
-  have been played. Re-read the game state; never resend blindly.
+  means nothing was played, and the error is returned. A 5xx, a timeout, or any
+  transport failure that may have come after sending (a reset connection, a body cut
+  off mid-read) is an unknown outcome (`WriteOutcomeUnknownError`): the move may
+  have been played. Only a failure provably before sending (DNS, a refused
+  connection, a certificate error) stays a plain error. Re-read the game state; never resend blindly.
 - **Unverified rows**: make the first one at a friendly / unranked table, then check
   the game page. Once an action has been seen to work, set `verified: true` on its
   `ActionSpec` in its plugin, src/plugins/<game>.ts (every tool that sends it follows) and update

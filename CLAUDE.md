@@ -33,8 +33,10 @@ generic reads and a generic action tool.
   `requestToken: '…'` on `/gameinprogress`) plus `X-Requested-With`. The user id
   comes from the same page. `src/client.ts` reads the page once (single-flight).
   It re-reads the page and retries exactly once on 401/403, on an HTML answer, or
-  on an envelope error that mentions "token". A page with no token means the
-  browser is signed out (`BgaSessionError`). Never log or return the token.
+  on a stale-token envelope: `code` 806, or an error matching `/request.?token/i`
+  (a game's "not enough tokens" refusal is not one). A page with no token, or with
+  a token but no positive `user_id` (an anonymous visitor's is negative), is
+  signed out (`BgaSessionError`) in both modes. Never log or return the token.
 - **Envelope and PHP maps.** A JSON answer is `{status: 1, data}` on success and
   `{status: "0", error}` on failure. PHP sends an empty map as `[]` and a
   `0..n-1`-keyed map as a list. `phpAssoc` handles both, and `data.tables` is
@@ -97,9 +99,12 @@ generic reads and a generic action tool.
   from src/tools/moves.ts so the plugin SDK can import moves.ts without a cycle
   through the registry). The
   token binds the request without `lock`, plus the user, the table and
-  `notifications.move_nbr`. A 5xx or timeout after sending is
+  `notifications.move_nbr`. A 5xx, a timeout, or any transport failure that may
+  have come after sending (a reset socket, a body cut off mid-read) is
   `WriteOutcomeUnknownError` and yields a `status: "unknown"` result, never a
-  blind retry. Adding a move tool means adding it to MOVES in
+  blind retry. Only a failure provably before sending (DNS, a refused connection,
+  a certificate error, a failed sign-in, a bridge that reached no tab) stays a plain
+  error (`mayHaveBeenSent` in src/client.ts). Adding a move tool means adding it to MOVES in
   `tests/tool-annotations.test.ts` on purpose.
 - **Table set-up** (src/tools/table-setup.ts, docs/BGA-API.md "Tables"): the lobby's
   own requests, each `confirmWrite`-gated. Verified live 2026-12-02: find, create,
@@ -109,7 +114,11 @@ generic reads and a generic action tool.
   200 BEFORE 201 (changing 200 resets 201 to Normal). A new table is Friendly
   (201 = 1) unless `ranked: true`; BGA then makes a realtime one friends-only
   (200 = 9). A filled turn-based table starts itself (`asyncplay`); turn-based
-  games in play are `asyncplay`, not `play`.
+  games in play are `asyncplay`, not `play`. Create compares the read-back game mode and
+  speed class (200 < 10 realtime) with the request and answers `partial` on a mismatch.
+  Previews and write results carry no player names or group names (`safeTableView`) and
+  `bga_answer` only as a scalar. Unknown outcomes point at `bga_list_tables
+  {include_open: true}` (adds `status=open`). The catalogue is memoised for an hour.
 - **The account** (src/account.ts): `account/account/getInfo.html`, BGA's own "who am I"
   (verified live 2026-12-02). It carries personal data (email, birthdate, city, gender,
   age): only the allowlist in `projectAccount` (id, name, premium, beginner, karma,
@@ -141,7 +150,9 @@ generic reads and a generic action tool.
   it by hand. At boot index.ts activates the built-ins plus every `.js`/`.mjs` in
   `BGA_PLUGINS_DIR` (default `~/.boardgamearena-mcp/plugins`,
   src/plugin-host/loader.ts); a dropped-in plugin for a built-in game overrides
-  it, and an invalid one is skipped with a stderr warning. A new game = a plugin
+  it, and an invalid one, or one with a tool named like a core tool (`coreToolNames`,
+  src/core-tools.ts), is skipped with a stderr warning. Plugin tools register after the
+  core tools (`CORE_REGISTRARS`), so a clash that slips through skips the plugin tool. A new game = a plugin
   file (+ an advisor for autoplay); typed tools are optional sugar.
 - **Heat advisor** (src/games/heat.ts) plays by the corner rule from the rules
   text: crossing a corner line over its limit costs Heat = the difference; an
@@ -154,12 +165,17 @@ generic reads and a generic action tool.
 - **Generic play.** `bga_game_actions` reads the game's public client code from
   `x.boardgamearena.net/data/themereleases/current/games/<game>/<version>/`
   (`modules/js/Game.js` for ES-module games, else `<game>.js`); the version comes
-  from the game page `/<gameserver>/<game>?table=<id>` (through the bridge).
+  from the game page `/<gameserver>/<game>?table=<id>` (through the bridge), remembered
+  per table for 5 minutes.
   `bga_game_rules` reads `gamelist/gameDetails.html?game=` (answers `{status,
   results}`, not `data`) and the wiki's `Gamehelp<game>` / `Tips <game>` from
   `en.doc.boardgamearena.com/api.php` (direct). Both direct fetches go through
   the client's injectable `codeFetch` and are pinned to those URL shapes; tests
-  stub them with `stubCode` (tests/helpers.ts). Wiki text is untrusted.
+  stub them with `stubCode` (tests/helpers.ts). Wiki text is untrusted (and
+  adversarial input must stay linear in `src/wiki.ts`: no nested/overlapping quantifiers).
+  A failed wiki read gives `rules_unavailable` / `tips_unavailable` beside BGA's own
+  details and is not cached. The brief `bga_get_game_state` swaps `game_data` over 20,000
+  chars for `game_data_outline` (as `bga_game_data` caps).
   `bga_game_data` (src/tools/game-data.ts) exposes the whole gamedatas as the
   seat to act: an outline (`outline` in src/game-data.ts: named-field records
   stay expanded, id-keyed maps and lists show size + one entry's shape) or a

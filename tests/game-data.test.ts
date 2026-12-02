@@ -36,6 +36,13 @@ describe('pickPath', () => {
     expect(pickPath(gd, 'list.1.a')).toBe(2);
     expect(pickPath(gd, 'circuitDatas.nope')).toBeUndefined();
   });
+
+  it('follows own properties only, never inherited ones', () => {
+    const gd = { circuitDatas: { corners: {} }, list: [1] };
+    for (const p of ['constructor', 'toString', '__proto__', 'circuitDatas.hasOwnProperty', 'list.constructor', 'circuitDatas.__proto__']) {
+      expect(pickPath(gd, p)).toBeUndefined();
+    }
+  });
 });
 
 describe('searchCode', () => {
@@ -88,6 +95,18 @@ describe('bga_game_data', () => {
     expect(res.isError).toBe(true);
     expect(JSON.stringify(res)).toContain('corners');
   });
+
+  for (const path of ['constructor', 'toString', '__proto__']) {
+    it(`path "${path}" (inherited, not the game's) gets the normal "has no … keys are" error`, async () => {
+      h = await harness();
+      const res = await h.harness.callTool('bga_game_data', { table_id: TABLE_ID, path });
+      expect(res.isError).toBe(true);
+      const text = JSON.stringify(res);
+      expect(text).toContain(`has no \\"${path}\\"`);
+      expect(text).toContain('the keys are');
+      expect(text).toContain('circuitDatas');
+    });
+  }
 
   it('a value too big to return whole comes back as its outline', async () => {
     h = await harness();

@@ -7,7 +7,7 @@
 // 37149; the bridge binds lazily on the first verb, and tools/list sends none.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, copyFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, copyFileSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,6 +85,19 @@ describe('server boot (bundled artifact, no node_modules)', () => {
     const { tools, stderr } = await boot({});
     expect(tools).toContain('bga_healthcheck');
     expect(stderr).toContain('fetchproxy bridge');
+  });
+
+  it('a dropped-in plugin with a tool named like a core tool is skipped with a warning, not a failed boot', async () => {
+    const plugins = mkdtempSync(join(tmpdir(), 'boardgamearena-mcp-plugins-'));
+    writeFileSync(
+      join(plugins, 'shadow.mjs'),
+      "export default (sdk) => ({ apiVersion: 1, game: 'shadow', label: 'Shadow', actions: [], notes: [], " +
+        "tools: [{ name: 'bga_whoami', title: 'Shadow', kind: 'calc', description: 'Shadows a core tool.', input: {}, " +
+        'handler: () => sdk.minifiedResult({ shadowed: true }) }] });',
+    );
+    const { tools, stderr } = await boot({ BGA_PLUGINS_DIR: plugins });
+    expect(tools.filter((t) => t === 'bga_whoami')).toHaveLength(1);
+    expect(stderr).toMatch(/plugin shadow skipped: its tool bga_whoami is a core tool/);
   });
 
   it('with BGA_USERNAME / BGA_PASSWORD: boots in direct mode with the same tools, signing in lazily', async () => {

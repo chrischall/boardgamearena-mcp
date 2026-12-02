@@ -1,6 +1,6 @@
 // Tables, game state and history — the reads every game tool builds on.
 //
-// Wire facts (docs/PLAN.md, verified live 2026-12-01):
+// Wire facts (docs/BGA-API.md "Reads", verified live 2026-12-01):
 // - my tables: GET /tablemanager/tablemanager/tableinfos.html?playersfilter=<me>&status=play
 //   → data.tables (map keyed by table id; PHP `[]` when empty) + data.tableorder.
 //   Omitting `status` makes BGA time out.
@@ -10,11 +10,12 @@
 // - history: GET /<gameserver>/<game>/<game>/notificationHistory.html?table=<id>
 //   &from=0&privateinc=1&history=1 → data.data[] = {move_id, time, data:[{type, log, args}]}.
 //
-// Only the fields the plan lists are read by name; everything else passes
+// Only the fields docs/BGA-API.md lists are read by name; everything else passes
 // through untouched (the `full` views, and Can't Stop's game fields in
 // `game_data`).
 
 import { BgaApiError, ORIGIN, phpAssoc, type BgaClient } from './client.js';
+import { outline } from './game-data.js';
 
 type Rec = Record<string, unknown>;
 
@@ -81,16 +82,60 @@ export function projectTable(rec: Rec, me: string | undefined): Rec {
   };
 }
 
-/** The signed-in user's tables in play, in BGA's order. */
-export async function listMyTables(client: BgaClient): Promise<{ me: string; tables: Rec[] }> {
-  const me = await client.userId();
-  const data = asRec(
-    await client.bgaGet('tablemanager/tablemanager/tableinfos.html', { playersfilter: me, status: 'play' }),
-  );
+/** The tables of one `tableinfos.html` answer, in BGA's order. */
+function orderedTables(raw: unknown): Rec[] {
+  const data = asRec(raw);
   const byId = phpAssoc(data.tables);
   const order = Array.isArray(data.tableorder) ? data.tableorder.map((x) => String(x)) : [];
   const ids = [...order.filter((id) => id in byId), ...Object.keys(byId).filter((id) => !order.includes(id))];
-  return { me, tables: ids.map((id) => ({ id, ...asRec(byId[id]) })) };
+  return ids.map((id) => ({ id, ...asRec(byId[id]) }));
+}
+
+export interface MyTables {
+  me: string;
+  /** In play first (BGA's order), then, with `includeOpen`, the open ones not already listed. */
+  tables: Rec[];
+  /** Ids of the tables that came only from the open-table read (not started). */
+  openIds: Set<string>;
+  /** Set when `includeOpen` was asked and the open-table read failed. */
+  openError?: string;
+}
+
+/**
+ * The signed-in user's tables in play (`status=play`), in BGA's order. With `includeOpen`, also
+ * `status=open` for the same player: whether `status=play` already returns a table that has not
+ * started is unverified, so an unconfirmed create is checked with both. A failed open read leaves
+ * the tables in play and says so in `openError`.
+ */
+export async function listMyTables(client: BgaClient, opts: { includeOpen?: boolean } = {}): Promise<MyTables> {
+  const me = await client.userId();
+  const path = 'tablemanager/tablemanager/tableinfos.html';
+  const [play, open] = await Promise.all([
+    client.bgaGet(path, { playersfilter: me, status: 'play' }),
+    opts.includeOpen
+      ? client.bgaGet(path, { playersfilter: me, status: 'open' }).then(
+          (v) => ({ ok: true as const, v }),
+          (e: unknown) => ({ ok: false as const, e }),
+        )
+      : undefined,
+  ]);
+  const tables = orderedTables(play);
+  const openIds = new Set<string>();
+  if (open?.ok) {
+    const seen = new Set(tables.map((t) => String(t.id)));
+    for (const t of orderedTables(open.v)) {
+      if (seen.has(String(t.id))) continue;
+      seen.add(String(t.id));
+      openIds.add(String(t.id));
+      tables.push(t);
+    }
+  }
+  return {
+    me,
+    tables,
+    openIds,
+    ...(open && !open.ok ? { openError: open.e instanceof Error ? open.e.message : String(open.e) } : {}),
+  };
 }
 
 /** One table record. */
@@ -214,6 +259,12 @@ function renderPrompt(t: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+/**
+ * Largest game_data (JSON chars) the brief state view returns whole, the same cap as bga_game_data:
+ * past it, the view carries an outline and the model reads the part it needs by path.
+ */
+export const GAME_DATA_MAX_CHARS = 20_000;
+
 /** The framework-level keys of gamedatas; everything else is the game's own. */
 const FRAMEWORK_KEYS = new Set(['players', 'playerorder', 'gamestate', 'gamestates', 'notifications']);
 
@@ -247,6 +298,17 @@ export function summarizeState(gd: Rec, rec: Rec, me: string | undefined, seat?:
     };
   });
   const gameData = Object.fromEntries(Object.entries(gd).filter(([k]) => !FRAMEWORK_KEYS.has(k)));
+  const gameDataSize = JSON.stringify(gameData).length;
+  const gameDataView =
+    gameDataSize > GAME_DATA_MAX_CHARS
+      ? {
+          game_data_outline: outline(gameData, 2),
+          game_data_note:
+            `The game's own data is ${gameDataSize} chars, too big to return here: this is its outline (field ` +
+            'names, sizes, the shape of one entry). Read a part with bga_game_data {table_id, path} (e.g. ' +
+            '"cards.12"), or everything with view "full".',
+        }
+      : { game_data: gameData };
   const url = tableUrl(rec);
   return {
     table_id: str(rec.id),
@@ -270,7 +332,7 @@ export function summarizeState(gd: Rec, rec: Rec, me: string | undefined, seat?:
     players,
     playerorder: gd.playerorder,
     move_nbr: asRec(gd.notifications).move_nbr,
-    game_data: gameData,
+    ...gameDataView,
   };
 }
 

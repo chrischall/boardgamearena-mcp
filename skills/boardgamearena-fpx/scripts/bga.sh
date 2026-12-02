@@ -11,7 +11,8 @@
 # that every signed-in HTML page embeds as `requestToken: '<alnum>'`; it is sent
 # as `X-Request-Token` with `X-Requested-With: XMLHttpRequest`. The token (and
 # the signed-in user id from the same page) is read once from /gameinprogress
-# into BGA_TOKEN / BGA_USER_ID for this shell; a refused token or an HTML page
+# into BGA_TOKEN / BGA_USER_ID for this shell; a refused token (BGA code 806, or
+# an error naming the request token) or an HTML page
 # where JSON was expected re-reads it once and retries once (reads only — a
 # move is never resent). Run `bga_init` on its own first: a function on the
 # left of a pipe runs in a subshell, so a token read there is lost.
@@ -58,7 +59,7 @@ _bga_uri() {
 # _bga_call <path?query relative to the site root> [once]
 # `once` = a move: never re-read the token and resend.
 _bga_call() {
-  local rel="$1" once="${2:-}" out rc attempt st err bare reason
+  local rel="$1" once="${2:-}" out rc attempt st err code bare reason
   bare="/${rel%%\?*}"
   for attempt in 1 2; do
     if [ -z "${BGA_TOKEN:-}" ]; then
@@ -80,7 +81,10 @@ _bga_call() {
       reason='answered an HTML page instead of JSON'
     else
       err="$(printf '%s' "$out" | jq -r '(.error // "") | tostring | if . == "" then "no error text" else . end')"
-      if printf '%s' "$err" | grep -qi 'token'; then
+      # A stale token is BGA's code 806 or an error naming the REQUEST token; a game's own refusal
+      # can mention tokens ("You do not have enough tokens to do this") and is not one.
+      code="$(printf '%s' "$out" | jq -r '(.code // "") | tostring')"
+      if [ "$code" = 806 ] || printf '%s' "$err" | grep -qiE 'request.?token'; then
         reason="refused the request token ($err)"
       else
         printf '%s\n' "$out"

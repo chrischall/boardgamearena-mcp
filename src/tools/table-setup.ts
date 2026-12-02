@@ -1,7 +1,8 @@
 // Getting into a game: find open tables, create one, join, start, accept the start, leave.
 //
 // Wire facts, from BGA's own site code (svelte main bundle + ly_metasite.js, read
-// 2026-12-02; NOT yet seen to work live from this server — every preview says so):
+// 2026-12-02). Verified live 2026-12-02: find, create (all its steps), open, start, leave and
+// join. Only accept is not yet seen to succeed (it keeps TABLE_CAVEAT in its preview):
 // - games: every page embeds `"game_list":[{id, name, display_name_en, premium, …}]`
 //   (1472 games on an anonymous /account page); createnew wants the numeric id.
 // - open tables: GET tablemanager/tablemanager/tableinfos.html?status=open&games=<id>
@@ -14,7 +15,9 @@
 //   does NOT: live 2026-12-02 a `gamemode=realtime` table came out `asyncinit`, and
 //   setting 200 = 1 turned it `init` (realtime). Set it BEFORE 201: changing 200 reset
 //   201 to 0 (Normal), and setting 201 = 1 on a realtime table moved 200 to 9 ("No time
-//   limit • with friends only").
+//   limit • with friends only"). 9 is still realtime, so the create read-back does not call
+//   it a mismatch; a read-back whose game mode (isRanked) or speed class (< 10 realtime,
+//   >= 10 turn-based) differs from the request is reported `partial`, pointing at a leave.
 // - game mode: table/table/changeoption.html {table, id: 201, value} — option 201 is
 //   "Game mode" (0 Normal = ranked, 1 Friendly). See isRanked (src/tables.ts).
 // - hot seat: table/table/invitePlayer.html {table, player: -1, hotseat: <name>}.
@@ -24,6 +27,11 @@
 // - accept a realtime start: table/table/acceptGameStart.html {table}.
 // - leave: table/table/quitgame.html {table, neutralized: true}.
 // Each is an ajaxcall like a game action, sent as a GET with the token headers.
+//
+// Confirm previews and write results carry no other player's free text (names, a table's
+// group name, BGA's raw answer objects): previews go to the confirm step outside the
+// untrusted envelope. bga_find_tables, a read that returns through bgaResult's untrusted
+// envelope, keeps names.
 
 import {
   McpToolError,
@@ -95,14 +103,44 @@ export function parseGameList(html: string): GameEntry[] {
 const CATALOGUE_PAGES = ['/gameinprogress', '/account'];
 
 
+/** How long a parsed catalogue is reused before the page is read again. */
+export const CATALOGUE_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * The game catalogue, read from the first page that carries one and kept for {@link CATALOGUE_TTL_MS}
+ * (a ~1,500-game list that changes when BGA adds a game). Concurrent callers share one read; an
+ * empty or failed read is not kept.
+ */
+export function catalogueOf(client: BgaClient, ttlMs = CATALOGUE_TTL_MS): () => Promise<GameEntry[]> {
+  let cached: { at: number; list: Promise<GameEntry[]> } | undefined;
+  const read = async () => {
+    let list: GameEntry[] = [];
+    for (const page of CATALOGUE_PAGES) {
+      list = parseGameList(await client.pageGet(page));
+      if (list.length > 0) break;
+    }
+    return list;
+  };
+  return () => {
+    if (cached && Date.now() - cached.at < ttlMs) return cached.list;
+    const entry = { at: Date.now(), list: read() };
+    cached = entry;
+    entry.list.then(
+      (l) => {
+        if (l.length === 0 && cached === entry) cached = undefined;
+      },
+      () => {
+        if (cached === entry) cached = undefined;
+      },
+    );
+    return entry.list;
+  };
+}
+
 /** A game by its BGA name (as in its URL) or numeric id. */
-export async function resolveGame(client: BgaClient, game: string): Promise<GameEntry> {
+export async function resolveGame(catalogue: () => Promise<GameEntry[]>, game: string): Promise<GameEntry> {
   const g = game.trim().toLowerCase();
-  let list: GameEntry[] = [];
-  for (const page of CATALOGUE_PAGES) {
-    list = parseGameList(await client.pageGet(page));
-    if (list.length > 0) break;
-  }
+  const list = await catalogue();
   const hit = /^\d+$/.test(g) ? list.find((e) => e.id === g) : list.find((e) => e.name === g);
   if (hit) return hit;
   if (/^\d+$/.test(g)) return { id: g, name: g };
@@ -159,26 +197,94 @@ async function sendOne(client: BgaClient, path: string, query: Record<string, Qu
         step: what,
         warning:
           `Board Game Arena did not confirm "${what}" (${unknownOutcomeReason(err)}), so it may already have happened. ` +
-          'Check with bga_list_tables or bga_get_table before trying again; do not resend blindly.',
+          `Check with ${CHECK_TABLES} or bga_get_table before trying again; do not resend blindly.`,
       }),
   );
   return sent;
 }
 
+/** The read that sees a table that has not started (status=play alone may not). */
+const CHECK_TABLES = 'bga_list_tables {"include_open": true}';
+
+/** BGA's answer to a write, only when it is a scalar (a string is truncated): an object may carry other players' text. */
+export function scalarAnswer(v: unknown): { bga_answer?: string | number | boolean } {
+  if (typeof v === 'string') return { bga_answer: v.length > 200 ? `${v.slice(0, 199)}…` : v };
+  if (typeof v === 'number' || typeof v === 'boolean') return { bga_answer: v };
+  return {};
+}
+
 const writeAnnotations = (title: string, destructive: boolean) =>
   toolAnnotations({ title, readOnly: false, destructive, idempotent: false, openWorld: true });
+
+/** A game's short name as BGA serves it, or undefined for anything else. */
+const gameName = (v: unknown): string | undefined => {
+  const s = str(v);
+  return s !== undefined && /^[A-Za-z0-9_]{1,40}$/.test(s) ? s : undefined;
+};
+
+/**
+ * A table as a confirm preview or write result shows it: ids, seat counts, ranked flag, status,
+ * speed and restriction kinds. No player names and no group name: this goes to the confirm step
+ * outside the untrusted envelope, so other players' free text stays out.
+ */
+export function safeTableView(rec: Rec, me: string): Rec {
+  const ranked = isRanked(rec);
+  const seats = phpAssoc(rec.players);
+  const speed = optionValue(rec, SPEED_OPTION);
+  return {
+    id: str(rec.id),
+    game: gameName(rec.game_name),
+    game_id: str(rec.game_id),
+    status: str(rec.status),
+    ranked: ranked ?? 'unknown',
+    ranked_note: rankedNote(ranked),
+    ...(speed !== undefined ? { speed: speedLabel(speed) } : {}),
+    max_player: str(rec.max_player),
+    seats_taken: Object.keys(seats).length,
+    you_are_seated: me in seats,
+    ...restrictionsOf(rec, { groupName: false }),
+  };
+}
 
 /** What a table looks like before a write, for the preview. */
 async function tablePreview(client: BgaClient, tableId: number) {
   const [rec, me] = await Promise.all([getTableRecord(client, tableId), client.userId()]);
   const ranked = isRanked(rec);
-  return { rec, me, ranked, view: { ...projectTable(rec, me), ranked: ranked ?? 'unknown', ranked_note: rankedNote(ranked) } };
+  return { rec, me, ranked, view: safeTableView(rec, me) };
 }
 
 /** A table option's value: the table list sends it flat, the single-table read as {value}. */
 function optionValue(rec: Rec, id: string): string | undefined {
   const raw = asRec(rec.options)[id];
   return str(raw && typeof raw === 'object' ? asRec(raw).value : raw);
+}
+
+/** Option 200's speed class: below 10 realtime (9 = no time limit, friends only), 10 and up turn-based. */
+export function speedClass(v: string | undefined): 'realtime' | 'async' | undefined {
+  const n = Number(v);
+  if (v === undefined || !Number.isFinite(n)) return undefined;
+  return n < 10 ? 'realtime' : 'async';
+}
+
+/** Where a created table's read-back differs from the request (game mode by isRanked, speed by class). */
+export function createMismatches(rec: Rec, want: { ranked: boolean; mode: 'realtime' | 'async' }): string[] {
+  const out: string[] = [];
+  const ranked = isRanked(rec);
+  if (ranked !== undefined && ranked !== want.ranked) {
+    out.push(
+      want.ranked
+        ? 'it reads back as Friendly (not ranked), though Normal (ranked) mode was asked for'
+        : 'it reads back as ranked (Normal mode), though Friendly mode was asked for',
+    );
+  }
+  const speed = optionValue(rec, SPEED_OPTION);
+  const cls = speedClass(speed);
+  if (cls !== undefined && cls !== want.mode) {
+    out.push(
+      `its speed reads back as ${speedLabel(speed!)}, though ${want.mode === 'realtime' ? 'realtime' : 'turn-based'} was asked for`,
+    );
+  }
+  return out;
 }
 
 const fill = (log: string, args: Rec) => log.replace(/\$\{(\w+)\}/g, (_, k: string) => str(args[k]) ?? k);
@@ -191,14 +297,15 @@ const plain = (html: string) =>
  * as an HTML snippet ("☯ &ge; 85%"), and `filter_group_name` for a group-only table. A join outside
  * them is refused ("Your category: Average players. This table is restricted to: …").
  */
-export function restrictionsOf(rec: Rec): { restrictions?: string[] } {
+export function restrictionsOf(rec: Rec, o: { groupName?: boolean } = {}): { restrictions?: string[] } {
   const out: string[] = [];
   const lf = asRec(rec.level_filter);
   const lfText = typeof lf.log === 'string' && lf.log ? fill(lf.log, asRec(lf.args)) : '';
   if (lfText) out.push(`level: ${lfText}`);
   if (typeof rec.reputation_filter === 'string' && plain(rec.reputation_filter)) out.push(`reputation: ${plain(rec.reputation_filter)}`);
   const group = str(rec.filter_group_name);
-  if (group) out.push(`group only: ${group}`);
+  // The group's name is free text its creator chose: kept only where the answer is untrusted-wrapped.
+  if (group) out.push(o.groupName === false ? 'group only' : `group only: ${group}`);
   return out.length > 0 ? { restrictions: out } : {};
 }
 
@@ -233,6 +340,7 @@ function premiumNote(access: boolean | undefined): Rec {
 // Tools
 
 export function registerTableSetupTools(server: McpServer, client: BgaClient): void {
+  const catalogue = catalogueOf(client);
   server.registerTool(
     'bga_find_tables',
     {
@@ -251,7 +359,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       }),
     },
     async ({ game, limit }) => {
-      const g = await resolveGame(client, game);
+      const g = await resolveGame(catalogue, game);
       const [data, me] = await Promise.all([
         client.bgaGet<Rec>('tablemanager/tablemanager/tableinfos.html', { status: 'open', games: g.id }),
         client.userId(),
@@ -306,11 +414,11 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       }),
     },
     async ({ game, mode, ranked, hotseat_players, open, confirmToken }, ctx) => {
-      const [g, me, account] = await Promise.all([
-        resolveGame(client, game),
+      const g = await resolveGame(catalogue, game);
+      const [me, account] = await Promise.all([
         client.userId(),
-        // Only for the premium check: a failed read leaves it unknown rather than failing the preview.
-        getAccount(client).catch(() => undefined),
+        // Only for a premium game's check: a failed read leaves it unknown rather than failing the preview.
+        g.premium ? getAccount(client).catch(() => undefined) : undefined,
       ]);
       const access = g.premium && account ? canPlayPremium(account, g.id) : undefined;
       const openIt = open ?? hotseat_players.length === 0;
@@ -358,8 +466,8 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
           step: 'create the table',
           warning:
             'Board Game Arena accepted the request but its answer names no table id, so a table may exist. ' +
-            'Check bga_list_tables or the site before trying again.',
-          bga_answer: created.value ?? null,
+            `Check ${CHECK_TABLES} or the site's lobby before trying again.`,
+          ...scalarAnswer(created.value),
         });
       }
       const done: string[] = ['created'];
@@ -396,10 +504,19 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
       const status = after ? str(after.rec.status) : undefined;
       const started = isInPlay(status);
       const speed = after ? optionValue(after.rec, SPEED_OPTION) : undefined;
+      // Options 200 and 201 reset each other (live): a table that is not what was asked for is not "created".
+      const mismatches = after ? createMismatches(after.rec, { ranked, mode }) : [];
       return minifiedResult({
-        status: 'created',
+        status: mismatches.length > 0 ? 'partial' : 'created',
         table_id: tableId,
         done,
+        ...(mismatches.length > 0
+          ? {
+              warning:
+                `The table was made, but ${mismatches.join('; and ')}. Fix it on the table page, or drop it with ` +
+                `bga_leave_table {"table_id": ${tableId}} before anyone joins.`,
+            }
+          : {}),
         ...(after ? { table: after.view } : {}),
         ...(speed !== undefined ? { speed: speedLabel(speed) } : {}),
         page: `https://boardgamearena.com/table?table=${tableId}`,
@@ -443,12 +560,12 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
         const warning = o.warn?.(p.rec, p.me);
         const gated = await gate(ctx, {
           tool: o.name,
-          summary: `${o.verb} ${str(p.rec.game_name) ?? 'game'} table ${table_id}`,
+          summary: `${o.verb} ${gameName(p.rec.game_name) ?? 'game'} table ${table_id}`,
           account: `user ${p.me}`,
           target: String(table_id),
           revision: str(p.rec.status) ?? null,
           requests: [{ path: o.path, query }],
-          preview: { table: { ...p.view, ...restrictionsOf(p.rec) }, ...(warning ? { warning } : {}) },
+          preview: { table: p.view, ...(warning ? { warning } : {}) },
           args: { table_id },
           confirmToken,
           unverified: !o.verified,
@@ -472,7 +589,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
           action: o.verb,
           ...(seated !== undefined ? { seated } : {}),
           ...(confirmed ? {} : { warning: `Board Game Arena answered, but the table shows you ${seated ? 'still seated' : 'not seated'}: check it with bga_get_table.` }),
-          ...(r.value !== null && r.value !== undefined ? { bga_answer: r.value } : {}),
+          ...scalarAnswer(r.value),
           next: o.next,
         });
       },
@@ -483,7 +600,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
     title: 'Join a game table',
     description:
       'Join an open Board Game Arena table (an id from bga_find_tables or a table page). The preview shows the game, ' +
-      'the players already seated and whether it is ranked. A realtime game starts when its creator starts it; ' +
+      'how many seats are taken (no player names), whether it is ranked and who it admits. A realtime game starts when its creator starts it; ' +
       'then accept with bga_accept_game_start. A turn-based table starts by itself when full.',
     aliases: ['join a game', 'join table', 'sit at table'],
     destructive: false,
@@ -539,7 +656,7 @@ export function registerTableSetupTools(server: McpServer, client: BgaClient): v
     path: 'table/table/quitgame.html',
     extra: { neutralized: true },
     verb: 'Leave',
-    next: 'bga_list_tables shows your remaining tables.',
+    next: `${CHECK_TABLES} shows your remaining tables.`,
     warn: (rec, me) =>
       !(me in phpAssoc(rec.players))
         ? 'You are not seated at this table, so there is nothing to leave.'

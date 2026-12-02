@@ -85,7 +85,7 @@ with the right one.
 | Tool | What it does |
 |---|---|
 | `bga_healthcheck` | Checks your BGA sign-in end to end (and, in bridge mode, the bridge and the extension pairing) |
-| `bga_list_tables` | Your tables in play: game, ranked or not, players, progression and whose turn (`view: "brief"` gives one line per table, your turn first) |
+| `bga_list_tables` | Your tables in play: game, ranked or not, players, progression and whose turn (`view: "brief"` gives one line per table, your turn first; `include_open: true` adds your tables not yet started) |
 | `bga_whoami` | Your account: user id, name, whether it is premium, beginner, karma and games played (never your email or other personal details) |
 | `bga_get_table` | One table record: status, ranked flag, game server, players, game page URL, and why it ended once archived |
 | `bga_get_game_state` | The live state: state name, possible actions and their args, whose turn, scores, plus the game's own fields as BGA sends them |
@@ -149,7 +149,8 @@ then each hot-seat seat still to act, from its own hand.
 Pickomino's moves fill in `lastop` (the last game operation) from the table.
 
 Reads return player names, table options and game-log text written by other players.
-They come back inside an untrusted-data envelope.
+They come back inside an untrusted-data envelope. Confirm previews and table-setup
+results leave other players' names and group names out.
 
 The endpoints, request token, envelope and every move action are documented in
 [`docs/BGA-API.md`](docs/BGA-API.md).
@@ -160,8 +161,10 @@ Each game this MCP knows (its actions, data notes, position reader, advisor and 
 tools) is one plugin file. The built-in ones are `src/plugins/<game>.ts`. Drop a `.js` /
 `.mjs` plugin into `~/.boardgamearena-mcp/plugins` (or `BGA_PLUGINS_DIR`) and restart:
 `bga_get_game_state`, `bga_game_actions`, `bga_perform_action` and `bga_play_recommended`
-pick the game up, and its typed tools are registered with the ranked-play warning and the
-confirm flow enforced. A plugin for a built-in game overrides it. A broken plugin is
+pick the game up, and its typed tools are registered with the ranked-play warning (and, on
+a move, the confirm-flow sentence) added to their descriptions. A plugin move must send
+through `kit.send` (the shared confirm gate) as docs/PLUGINS.md says; the framework cannot
+stop a plugin calling the client directly, so only load plugins you trust. A plugin for a built-in game overrides it. A broken plugin is
 skipped with a warning on stderr. [`docs/PLUGINS.md`](docs/PLUGINS.md) documents the
 interface, with a minimal example in [`docs/plugins/example.mjs`](docs/plugins/example.mjs).
 

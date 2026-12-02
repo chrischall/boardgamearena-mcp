@@ -38,12 +38,20 @@ export function outline(v: unknown, depth = 3): unknown {
   return Object.fromEntries(keys.map((k) => [k, outline(o[k], depth - 1)]));
 }
 
-/** The value at a dotted path (`circuitDatas.corners.12.speed`; list items by index). */
+/**
+ * The value at a dotted path (`circuitDatas.corners.12.speed`; list items by index). Own properties
+ * only: `constructor`, `toString` or `__proto__` are not the game's data.
+ */
 export function pickPath(root: unknown, path: string): unknown {
   let cur: unknown = root;
   for (const part of path.split('.').filter(Boolean)) {
     if (cur === null || typeof cur !== 'object') return undefined;
-    cur = Array.isArray(cur) ? cur[Number(part)] : (cur as Rec)[part];
+    if (Array.isArray(cur)) {
+      const i = Number(part);
+      cur = Number.isInteger(i) && i >= 0 ? cur[i] : undefined;
+    } else {
+      cur = Object.hasOwn(cur, part) ? (cur as Rec)[part] : undefined;
+    }
     if (cur === undefined) return undefined;
   }
   return cur;

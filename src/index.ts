@@ -19,16 +19,7 @@ import { DEFAULT_PORT, FetchproxyTransport } from './transport-fetchproxy.js';
 import { DirectTransport } from './transport-direct.js';
 import { readCredentials } from './transport-select.js';
 import { loadLocalEnv } from './local-env.js';
-import { registerHealthcheckTools } from './tools/healthcheck.js';
-import { registerTableTools } from './tools/tables.js';
-import { registerGameActionsTool } from './tools/game-actions.js';
-import { registerGameRulesTool } from './tools/game-rules.js';
-import { registerPlayTool } from './tools/play.js';
-import { registerGameDataTool } from './tools/game-data.js';
-import { registerPerformActionTool } from './tools/perform-action.js';
-import { registerAutoplayTools } from './tools/autoplay.js';
-import { registerTableSetupTools } from './tools/table-setup.js';
-import { registerAccountTool } from './tools/account.js';
+import { CORE_REGISTRARS } from './core-tools.js';
 import { loadPlugins } from './plugin-host/loader.js';
 import { activatePlugins } from './plugin-host/registry.js';
 import { registerPluginTools } from './plugin-host/tools.js';
@@ -59,18 +50,11 @@ await runMcp({
   name: 'boardgamearena-mcp',
   version: VERSION,
   deps: client,
+  // The core tools first, then the plugins' typed tools: a plugin tool that still clashes with
+  // a name already registered is the one skipped (with a warning), never a core tool.
   tools: [
-    (server) => registerHealthcheckTools(server, client),
-    (server) => registerTableTools(server, client),
+    ...CORE_REGISTRARS.map((r) => (server: Parameters<typeof r>[0]) => r(server, client)),
     (server) => registerPluginTools(server, client),
-    (server) => registerGameActionsTool(server, client),
-    (server) => registerGameRulesTool(server, client),
-    (server) => registerPlayTool(server, client),
-    (server) => registerGameDataTool(server, client),
-    (server) => registerPerformActionTool(server, client),
-    (server) => registerAutoplayTools(server, client),
-    (server) => registerTableSetupTools(server, client),
-    (server) => registerAccountTool(server, client),
   ],
   banner:
     `[boardgamearena-mcp] v${VERSION} — ${how} Outside assistance in RANKED Board Game Arena games breaks BGA rules: use it at friendly / ` +
