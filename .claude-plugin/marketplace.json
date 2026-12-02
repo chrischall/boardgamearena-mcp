@@ -1,0 +1,33 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "boardgamearena-mcp",
+  "owner": {
+    "name": "Chris Hall",
+    "email": "chris.c.hall@gmail.com"
+  },
+  "metadata": {
+    "description": "MCP server for Board Game Arena — your tables, game state, move advice for Can't Stop and Pickomino, and confirm-gated move submission. Routes through the user's signed-in boardgamearena.com tab via the ContextMint Bridge browser extension, reusing their existing session. Outside assistance in ranked games breaks BGA rules; use it at friendly / unranked tables.",
+    "version": "0.0.0"
+  },
+  "plugins": [
+    {
+      "name": "boardgamearena-mcp",
+      "displayName": "Board Game Arena",
+      "source": "./",
+      "description": "Board Game Arena for Claude — your tables, game state, move advice and confirm-gated moves through your signed-in session",
+      "version": "0.0.0",
+      "author": {
+        "name": "Chris Hall"
+      },
+      "homepage": "https://github.com/chrischall/boardgamearena-mcp",
+      "repository": "https://github.com/chrischall/boardgamearena-mcp",
+      "license": "MIT",
+      "keywords": [
+        "boardgamearena",
+        "board-games",
+        "mcp"
+      ],
+      "category": "entertainment"
+    }
+  ]
+}

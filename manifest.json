@@ -1,0 +1,54 @@
+{
+  "$schema": "https://raw.githubusercontent.com/anthropics/dxt/main/dist/mcpb-manifest.schema.json",
+  "manifest_version": "0.3",
+  "name": "boardgamearena-mcp",
+  "display_name": "Board Game Arena",
+  "version": "0.0.0",
+  "description": "Board Game Arena for Claude — your tables, game state and move advice, with confirm-gated moves, through your signed-in session. Outside assistance in ranked games breaks BGA rules: use it at friendly / unranked tables.",
+  "author": {
+    "name": "Chris Hall",
+    "email": "chris.c.hall@gmail.com",
+    "url": "https://github.com/chrischall"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chrischall/boardgamearena-mcp"
+  },
+  "homepage": "https://github.com/chrischall/boardgamearena-mcp",
+  "support": "https://github.com/chrischall/boardgamearena-mcp/issues",
+  "license": "MIT",
+  "keywords": [
+    "boardgamearena",
+    "board-games",
+    "cantstop",
+    "pickomino",
+    "downforce"
+  ],
+  "server": {
+    "type": "node",
+    "entry_point": "dist/bundle.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/dist/bundle.js"
+      ],
+      "env": {
+        "BGA_WS_PORT": "${user_config.ws_port}"
+      }
+    }
+  },
+  "user_config": {
+    "ws_port": {
+      "type": "string",
+      "title": "fetchproxy port",
+      "description": "Override the fetchproxy WebSocket port (default 37149).",
+      "required": false
+    }
+  },
+  "tools": [
+    {
+      "name": "bga_healthcheck",
+      "description": "Verify the fetchproxy bridge, the extension and your Board Game Arena sign-in end-to-end"
+    }
+  ]
+}

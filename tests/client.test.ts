@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BgaApiError,
+  BgaSessionError,
+  extractRequestToken,
+  extractUserId,
+  newLockId,
+  phpAssoc,
+  SESSION_PAGE,
+  withQuery,
+} from '../src/client.js';
+import { ORIGIN, SIGNED_IN_PAGE, SIGNED_OUT_PAGE, TOKEN, USER_ID, makeClient, ok } from './helpers.js';
+
+const TABLES = '/tablemanager/tablemanager/tableinfos.html';
+
+describe('extractRequestToken', () => {
+  it('reads the token from the inline config, quoted key or not', () => {
+    expect(extractRequestToken(SIGNED_IN_PAGE)).toBe(TOKEN);
+    expect(extractRequestToken(`x = {"requestToken":"Abc123"}`)).toBe('Abc123');
+    expect(extractRequestToken(`requestToken: "Zz9"`)).toBe('Zz9');
+  });
+
+  it('is undefined on a signed-out page', () => {
+    expect(extractRequestToken(SIGNED_OUT_PAGE)).toBeUndefined();
+    expect(extractRequestToken('')).toBeUndefined();
+  });
+});
+
+describe('extractUserId', () => {
+  it('reads the numeric user id', () => {
+    expect(extractUserId(SIGNED_IN_PAGE)).toBe(USER_ID);
+    expect(extractUserId(`{"user_id": "42"}`)).toBe('42');
+  });
+
+  it('does not mistake current_player_id-like keys or non-digits for it', () => {
+    expect(extractUserId(`'other_user_idx': '7'`)).toBeUndefined();
+    expect(extractUserId(`'user_id': 'abc'`)).toBeUndefined();
+    expect(extractUserId(SIGNED_OUT_PAGE)).toBeUndefined();
+  });
+});
+
+describe('withQuery', () => {
+  it('serializes booleans as true/false and arrays as key[]', () => {
+    expect(withQuery('/a.html', { table: 5, continue: false, ok: true, dice: [1, 2] })).toBe(
+      '/a.html?table=5&continue=false&ok=true&dice%5B%5D=1&dice%5B%5D=2',
+    );
+  });
+
+  it('drops undefined, null and empty values and appends to an existing query', () => {
+    expect(withQuery('/a.html?x=1', { y: undefined, z: null, w: '', v: 0 })).toBe('/a.html?x=1&v=0');
+    expect(withQuery('/a.html')).toBe('/a.html');
+    expect(withQuery('/a.html', {})).toBe('/a.html');
+  });
+});
+
+describe('phpAssoc', () => {
+  it('turns PHP\'s empty-array-for-empty-object into {}', () => {
+    expect(phpAssoc([])).toEqual({});
+  });
+
+  it('turns a sequential PHP array into an index-keyed object', () => {
+    expect(phpAssoc(['8'])).toEqual({ '0': '8' });
+  });
+
+  it('passes objects through and maps null/undefined/scalars to {}', () => {
+    const o = { '12': { id: '12' } };
+    expect(phpAssoc(o)).toBe(o);
+    expect(phpAssoc(null)).toEqual({});
+    expect(phpAssoc(undefined)).toEqual({});
+    expect(phpAssoc('x')).toEqual({});
+  });
+});
+
+describe('newLockId', () => {
+  it('is a fresh uuid v4 each call', () => {
+    const a = newLockId();
+    const b = newLockId();
+    expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(a).not.toBe(b);
+  });
+});
+
+describe('BgaClient.bgaGet', () => {
+  it('reads the token once from a signed-in page and sends it with every XHR', async () => {
+    const { client, transport } = makeClient({ [TABLES]: ok({ tables: {}, tableorder: [] }) });
+    await Promise.all([
+      client.bgaGet(TABLES, { playersfilter: USER_ID, status: 'play' }),
+      client.bgaGet(TABLES, { playersfilter: USER_ID, status: 'play' }),
+    ]);
+    await client.bgaGet(TABLES, { status: 'play' });
+    expect(transport.calls.filter((c) => c.path === SESSION_PAGE)).toHaveLength(1);
+    expect(transport.apiCalls).toHaveLength(3);
+    for (const c of transport.apiCalls) {
+      expect(c.method).toBe('GET');
+      expect(c.headers).toMatchObject({ 'X-Request-Token': TOKEN, 'X-Requested-With': 'XMLHttpRequest' });
+    }
+    expect(transport.apiCalls[0]!.path).toBe(`${TABLES}?playersfilter=${USER_ID}&status=play`);
+  });
+
+  it('returns the envelope data on status 1 (number or string)', async () => {
+    const { client } = makeClient({ '/a.html': ok({ x: 1 }), '/b.html': { status: '1', data: { y: 2 } } });
+    expect(await client.bgaGet('/a.html')).toEqual({ x: 1 });
+    expect(await client.bgaGet('b.html')).toEqual({ y: 2 });
+  });
+
+  it('normalizes data.tables when BGA sends [] for "no tables"', async () => {
+    const { client } = makeClient({ [TABLES]: ok({ tables: [], tableorder: [] }) });
+    expect(await client.bgaGet(TABLES, { status: 'play' })).toEqual({ tables: {}, tableorder: [] });
+  });
+
+  it('surfaces a failure envelope\'s error text as a BgaApiError', async () => {
+    const { client, transport } = makeClient({
+      '/table/table/tableinfos.html': { status: '0', error: 'This table does not exist', code: 100 },
+    });
+    const err = await client.bgaGet('/table/table/tableinfos.html', { id: 9 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BgaApiError);
+    expect((err as Error).message).toContain('This table does not exist');
+    // Not auth-looking: no token re-read, no retry.
+    expect(transport.calls.filter((c) => c.path === SESSION_PAGE)).toHaveLength(1);
+    expect(transport.apiCalls).toHaveLength(1);
+  });
+
+  it('a signed-out browser is a session error, and no XHR is sent', async () => {
+    const { client, transport } = makeClient({ [SESSION_PAGE]: SIGNED_OUT_PAGE });
+    const err = await client.bgaGet(TABLES, { status: 'play' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BgaSessionError);
+    expect(err).toMatchObject({ kind: 'session_expired' });
+    expect((err as { hint?: string }).hint).toContain(ORIGIN);
+    expect(transport.apiCalls).toHaveLength(0);
+  });
+
+  it('re-reads the token once and retries once on an auth-looking failure', async () => {
+    let n = 0;
+    const { client, transport } = makeClient({
+      '/a.html': () => (++n === 1 ? { status: 403, body: '' } : ok({ fine: true })),
+    });
+    expect(await client.bgaGet('/a.html')).toEqual({ fine: true });
+    expect(transport.calls.filter((c) => c.path === SESSION_PAGE)).toHaveLength(2);
+    expect(transport.apiCalls).toHaveLength(2);
+  });
+
+  it('treats an HTML answer to an XHR and a token-complaint envelope as auth-looking too', async () => {
+    let n = 0;
+    const { client } = makeClient({
+      '/a.html': () => (++n === 1 ? { status: 200, body: '<!DOCTYPE html><html>login</html>' } : ok(1)),
+      '/b.html': () => (++n === 3 ? { status: '0', error: 'Invalid request token' } : ok(2)),
+    });
+    expect(await client.bgaGet('/a.html')).toBe(1);
+    expect(await client.bgaGet('/b.html')).toBe(2);
+  });
+
+  it('a second auth-looking failure with a fresh token is a session error', async () => {
+    const { client, transport } = makeClient({ '/a.html': { status: 401, body: '' } });
+    const err = await client.bgaGet('/a.html').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BgaSessionError);
+    expect(transport.apiCalls).toHaveLength(2);
+  });
+
+  it('a 5xx is an API error with its status, not retried', async () => {
+    const { client, transport } = makeClient({ '/a.html': { status: 502, body: 'bad gateway' } });
+    const err = await client.bgaGet('/a.html').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BgaApiError);
+    expect(err).toMatchObject({ status: 502, kind: 'http' });
+    expect(transport.apiCalls).toHaveLength(1);
+  });
+
+  it('a token page that errors is an API error, not a sign-in problem', async () => {
+    const { client } = makeClient({ [SESSION_PAGE]: { status: 503, body: 'maintenance' } });
+    const err = await client.bgaGet('/a.html').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BgaApiError);
+    expect(err).toMatchObject({ status: 503 });
+  });
+
+  it('refuses absolute URLs and protocol-relative paths', async () => {
+    const { client, transport } = makeClient();
+    await expect(client.bgaGet('https://example.com/x')).rejects.toThrow(/relative/);
+    await expect(client.bgaGet('//example.com/x')).rejects.toThrow(/relative/);
+    expect(transport.calls).toHaveLength(0);
+  });
+});
+
+describe('BgaClient session', () => {
+  it('userId() reads the signed-in user from the same page as the token', async () => {
+    const { client, transport } = makeClient();
+    expect(await client.userId()).toBe(USER_ID);
+    expect(await client.userId()).toBe(USER_ID);
+    expect(transport.calls).toHaveLength(1);
+  });
+
+  it('userId() on a page without a user id is a session error', async () => {
+    const { client } = makeClient({ [SESSION_PAGE]: `requestToken: '${TOKEN}'` });
+    await expect(client.userId()).rejects.toBeInstanceOf(BgaSessionError);
+  });
+
+  it('refreshSession() always re-reads the page and never returns the token', async () => {
+    const { client, transport } = makeClient();
+    await client.userId();
+    const out = await client.refreshSession();
+    expect(out).not.toContain(TOKEN);
+    expect(out).toContain(USER_ID);
+    expect(transport.calls.filter((c) => c.path === SESSION_PAGE)).toHaveLength(2);
+  });
+});

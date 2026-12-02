@@ -1,0 +1,232 @@
+// BgaClient — every call to Board Game Arena's XHR endpoints.
+//
+// BGA authenticates its XHR (`*.html` endpoints answering JSON) with the
+// browser's session cookies AND a per-session request token that every signed-in
+// HTML page embeds in inline script (`requestToken: '<alnum>'`). The token is
+// sent as `X-Request-Token` alongside `X-Requested-With: XMLHttpRequest`.
+//
+// The token (and the signed-in user id, from the same page) is read ONCE per
+// process (single-flight) from `/gameinprogress`, and re-read once when a call
+// comes back auth-looking, before that call is retried exactly once. A page
+// without a token is a signed-out browser.
+//
+// Every JSON answer is an envelope: `{status: 1, data}` on success,
+// `{status: "0", error: "…"}` on failure. PHP serializes an empty associative
+// array as `[]`, so a keyed map (`data.tables`, Can't Stop's `columns`) can
+// arrive as an array — see {@link phpAssoc}.
+
+import { randomUUID } from 'node:crypto';
+import { McpToolError, truncateErrorMessage } from '@chrischall/mcp-utils';
+import type { BgaTransport, BridgeProbeResult, BridgeStatus, FetchResult } from './transport.js';
+
+export const ORIGIN = 'https://boardgamearena.com';
+
+/** Any signed-in HTML page carries the token; this one is small and always present. */
+export const SESSION_PAGE = '/gameinprogress';
+
+/** The paired browser is not signed in to BGA (or the session expired). */
+export class BgaSessionError extends McpToolError {
+  constructor(detail: string) {
+    const hint =
+      `Open ${ORIGIN} in the browser paired with ContextMint Bridge, sign in, then retry.`;
+    super(`Not signed in to Board Game Arena (${detail}). ${hint}`, { kind: 'session_expired', hint, status: 401 });
+    this.name = 'BgaSessionError';
+  }
+}
+
+/** BGA answered with a non-2xx status or a failure envelope. */
+export class BgaApiError extends McpToolError {
+  constructor(message: string, status?: number, hint?: string) {
+    super(message, { kind: 'http', ...(status !== undefined ? { status } : {}), ...(hint ? { hint } : {}) });
+    this.name = 'BgaApiError';
+  }
+}
+
+/** The request token embedded in a signed-in page, or undefined when signed out. */
+export function extractRequestToken(html: string): string | undefined {
+  return /requestToken['"]?\s*:\s*['"]([A-Za-z0-9]+)['"]/.exec(html)?.[1];
+}
+
+/** The signed-in user's numeric id from the same page (`'user_id': '<digits>'`). */
+export function extractUserId(html: string): string | undefined {
+  return /(?<![A-Za-z0-9_])['"]?user_id['"]?\s*:\s*['"]?(\d+)['"]?/.exec(html)?.[1];
+}
+
+export type QueryValue = string | number | boolean | undefined | null | ReadonlyArray<string | number | boolean>;
+
+/**
+ * Build `path?query` the way BGA's client does: booleans as `true`/`false`,
+ * arrays as repeated `key[]`; undefined/null/'' values dropped.
+ */
+export function withQuery(path: string, query?: Record<string, QueryValue>): string {
+  if (!query) return path;
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v === undefined || v === null || v === '') continue;
+    if (Array.isArray(v)) {
+      for (const item of v) params.append(`${k}[]`, String(item));
+    } else {
+      params.append(k, String(v));
+    }
+  }
+  const qs = params.toString();
+  return qs ? `${path}${path.includes('?') ? '&' : '?'}${qs}` : path;
+}
+
+/**
+ * A PHP associative array as a plain object. PHP's `json_encode` emits an EMPTY
+ * map as `[]` and a map whose keys are exactly 0..n-1 as a list (`["8"]` for
+ * `{"0":"8"}`); both become the object they stand for. Anything that is not an
+ * object or array becomes `{}`.
+ */
+export function phpAssoc<T = unknown>(v: unknown): Record<string, T> {
+  if (Array.isArray(v)) return Object.fromEntries(v.map((x, i) => [String(i), x as T]));
+  if (v && typeof v === 'object') return v as Record<string, T>;
+  return {};
+}
+
+/** A fresh `lock` id (uuid v4) — BGA's client sends one with every game action. */
+export function newLockId(): string {
+  return randomUUID();
+}
+
+interface Session {
+  token: string;
+  userId: string | undefined;
+}
+
+/** A failure that may mean a stale token: retried once with a fresh one. */
+class AuthLooking extends Error {}
+
+export interface BgaClientOptions {
+  transport: BgaTransport;
+}
+
+export class BgaClient {
+  private readonly transport: BgaTransport;
+  private session: Session | undefined;
+  private sessionInFlight: Promise<Session> | undefined;
+
+  constructor(opts: BgaClientOptions) {
+    this.transport = opts.transport;
+  }
+
+  async start(): Promise<void> {
+    await this.transport.start();
+  }
+
+  async close(): Promise<void> {
+    await this.transport.close();
+  }
+
+  bridgeStatus(): BridgeStatus {
+    return this.transport.status();
+  }
+
+  runProbe(fetchFn: (path: string) => Promise<unknown>, probePath: string): Promise<BridgeProbeResult> {
+    return this.transport.runProbe(fetchFn, probePath);
+  }
+
+  /** The signed-in user's BGA id. */
+  async userId(): Promise<string> {
+    const s = await this.ensureSession();
+    if (!s.userId) throw new BgaSessionError('no user id on the signed-in page');
+    return s.userId;
+  }
+
+  /**
+   * Re-read the session page now (the healthcheck probe). Returns a short
+   * status line naming the user id — never the token.
+   */
+  async refreshSession(): Promise<string> {
+    this.session = undefined;
+    const s = await this.ensureSession();
+    return `signed in to Board Game Arena as user ${s.userId ?? '(unknown id)'}`;
+  }
+
+  /**
+   * GET a BGA XHR endpoint (`path` relative to the site root) with the token
+   * headers, unwrap the envelope and return `data`. A `data.tables` sent as
+   * `[]` comes back as `{}`.
+   */
+  async bgaGet<T = unknown>(path: string, query?: Record<string, QueryValue>): Promise<T> {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('//')) {
+      throw new BgaApiError(`BGA paths must be relative to ${ORIGIN}: ${JSON.stringify(path)}`);
+    }
+    const full = withQuery(`/${path.replace(/^\/+/, '')}`, query);
+    for (let attempt = 1; ; attempt++) {
+      const { token } = await this.ensureSession();
+      const res = await this.transport.fetch({
+        path: full,
+        method: 'GET',
+        headers: { 'X-Request-Token': token, 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      try {
+        return normalizeData(this.unwrap(full, res)) as T;
+      } catch (e) {
+        if (!(e instanceof AuthLooking)) throw e;
+        this.session = undefined;
+        if (attempt === 1) continue;
+        throw new BgaSessionError(`GET ${full.split('?')[0]} still ${e.message} with a fresh request token`);
+      }
+    }
+  }
+
+  private unwrap(path: string, res: FetchResult): unknown {
+    const bare = path.split('?')[0];
+    if (res.status === 401 || res.status === 403) throw new AuthLooking(`answered HTTP ${res.status}`);
+    if (res.status < 200 || res.status >= 300) {
+      throw new BgaApiError(
+        `Board Game Arena GET ${bare} failed with HTTP ${res.status}`,
+        res.status,
+        res.status >= 500 ? 'BGA may be busy or in maintenance; retry shortly.' : undefined,
+      );
+    }
+    let json: unknown;
+    try {
+      json = JSON.parse(res.body);
+    } catch {
+      // An HTML page where JSON was expected: BGA serves its sign-in page.
+      throw new AuthLooking('answered an HTML page instead of JSON');
+    }
+    const env = (json ?? {}) as { status?: unknown; data?: unknown; error?: unknown };
+    if (env.status === 1 || env.status === '1') return env.data;
+    const said = typeof env.error === 'string' && env.error.trim() ? env.error.trim() : 'no error text';
+    // Heuristic: BGA's failure envelope carries no machine-readable auth code,
+    // so a complaint about the token is the one we treat as a stale session.
+    if (/token/i.test(said)) throw new AuthLooking(`refused the request token (${truncateErrorMessage(said, 200)})`);
+    throw new BgaApiError(`Board Game Arena refused GET ${bare}: ${truncateErrorMessage(said, 300)}`);
+  }
+
+  private async ensureSession(): Promise<Session> {
+    if (this.session) return this.session;
+    if (!this.sessionInFlight) {
+      this.sessionInFlight = (async () => {
+        const res = await this.transport.fetch({ path: SESSION_PAGE, method: 'GET' });
+        if (res.status >= 400) {
+          throw new BgaApiError(
+            `Board Game Arena answered HTTP ${res.status} while reading the session token.`,
+            res.status,
+          );
+        }
+        const token = extractRequestToken(res.body);
+        if (!token) throw new BgaSessionError('no request token on the page');
+        const s: Session = { token, userId: extractUserId(res.body) };
+        this.session = s;
+        return s;
+      })().finally(() => {
+        this.sessionInFlight = undefined;
+      });
+    }
+    return this.sessionInFlight;
+  }
+}
+
+/** `data.tables` may be PHP's `[]` for "no tables" — make it the map it stands for. */
+function normalizeData(data: unknown): unknown {
+  if (data && typeof data === 'object' && !Array.isArray(data) && 'tables' in data) {
+    const d = data as Record<string, unknown>;
+    if (Array.isArray(d.tables)) return { ...d, tables: phpAssoc(d.tables) };
+  }
+  return data;
+}

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "boardgamearena": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "boardgamearena-mcp"
+      ]
+    }
+  }
+}
