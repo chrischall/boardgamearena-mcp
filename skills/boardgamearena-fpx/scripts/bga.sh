@@ -2,7 +2,7 @@
 #
 #   source <skill>/scripts/bga.sh
 #   bga_init                      # once per shell, not in a pipe
-#   bga_tables | jq '.data.tables | to_entries[] | .value | {id, game: .game_name, ranked: (.unranked == "0")}'
+#   bga_tables | jq '.data.tables | to_entries[] | .value | {id, game: .game_name, ranked: ((.options["201"] | tostring) != "1" and .unranked == "0")}'
 #   bga_gamedatas 812345678 | jq '.data.data.gamestate'
 #
 # Every call goes through the user's signed-in Board Game Arena tab via `fpx`
@@ -105,7 +105,9 @@ _bga_id() {
   return 0
 }
 
-# _bga_resolve <table_id> — sets _BGA_GS, _BGA_GAME, _BGA_UNRANKED from the table record.
+# _bga_resolve <table_id> — sets _BGA_GS, _BGA_GAME, _BGA_RANKED (true/false/empty) from the table record.
+# Ranked is game option 201 ("Game mode": 0 Normal, 1 Friendly, 2 Arena; {name, value} here, flat in the
+# table list); a Friendly table still says unranked "0", so that field is only the fallback.
 _bga_resolve() {
   local rec rc
   rec="$(_bga_call "table/table/tableinfos.html?id=$1")"
@@ -116,7 +118,10 @@ _bga_resolve() {
   fi
   _BGA_GS="$(printf '%s' "$rec" | jq -r '.data.gameserver // "" | tostring')"
   _BGA_GAME="$(printf '%s' "$rec" | jq -r '.data.game_name // "" | tostring')"
-  _BGA_UNRANKED="$(printf '%s' "$rec" | jq -r '.data.unranked // "" | tostring')"
+  _BGA_RANKED="$(printf '%s' "$rec" | jq -r '
+    (.data.options["201"] // null | if type == "object" then .value else . end | if . == null then "" else tostring end) as $mode
+    | (.data.unranked // null | if . == null then "" else tostring end) as $u
+    | if $mode == "1" then "false" elif $u == "0" then "true" elif $u == "" then "" else "false" end')"
   case "$_BGA_GS" in '' | *[!A-Za-z0-9_-]*) _BGA_GS='' ;; esac
   case "$_BGA_GAME" in '' | *[!A-Za-z0-9_-]*) _BGA_GAME='' ;; esac
   if [ -z "$_BGA_GS" ] || [ -z "$_BGA_GAME" ]; then
@@ -241,7 +246,7 @@ bga_move() {
       return "$rc"
     fi
     printf '%s' "$gd" | jq \
-      --arg tid "$tid" --arg game "$_BGA_GAME" --arg unranked "$_BGA_UNRANKED" --arg action "$action" \
+      --arg tid "$tid" --arg game "$_BGA_GAME" --arg ranked "$_BGA_RANKED" --arg action "$action" \
       --arg request "/$base/$action.html?${q}table=$tid&noerrortracking=true" \
       --arg page "$BGA_ORIGIN/$_BGA_GS/$_BGA_GAME?table=$tid" '
       (.data.data // {}) as $d
@@ -251,7 +256,7 @@ bga_move() {
           sent: false,
           table_id: $tid,
           game: $game,
-          ranked: (if $unranked == "" then null else ($unranked == "0") end),
+          ranked: (if $ranked == "" then null else ($ranked == "true") end),
           state: ($st.name // $d.gamestate.name // null),
           active_player: ($d.gamestate.active_player // null),
           action: $action,
@@ -259,7 +264,7 @@ bga_move() {
           request: $request,
           page: $page
         }'
-    if [ "$_BGA_UNRANKED" = 0 ]; then
+    if [ "$_BGA_RANKED" = true ]; then
       echo "bga: table $tid is RANKED — outside assistance in ranked Board Game Arena play breaks BGA's rules; use friendly / unranked tables" >&2
     fi
     echo 'bga: preview only, nothing sent — after the user confirms, re-run with --send' >&2

@@ -101,10 +101,11 @@ describe('docs/BGA-API.md', () => {
     }
   });
 
-  it('documents every move action a typed tool sends, and says the shape is framework-derived', () => {
+  it('documents every move action a typed tool sends, and says which are live-verified', () => {
     const api = text('../docs/BGA-API.md');
     expect(MOVE_ACTIONS.filter((a) => !api.includes(`\`${a}\``))).toEqual([]);
-    expect(api).toMatch(/framework-derived/i);
+    expect(api).toMatch(/Verified live 2026-12-01/);
+    expect(api).toMatch(/from client code only/);
   });
 });
 

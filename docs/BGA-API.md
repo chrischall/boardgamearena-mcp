@@ -2,9 +2,10 @@
 
 Board Game Arena has no public API for players. The web client calls its own `*.html`
 endpoints, which answer JSON. Every read below was verified live on 2026-12-01
-through a signed-in tab. The Can't Stop captures are in `docs/recon/`. **Moves are
-framework-derived:** they come from BGA's client code and have not yet been sent live
-(see [Moves](#moves--framework-derived-not-yet-sent-live)). Paths are relative to
+through a signed-in tab. The Can't Stop captures are in `docs/recon/`. **Moves:** the
+request format and Can't Stop's `actDiceChoice` / `actContinueChoice` were verified live
+by a whole game; the other actions come from BGA's client code only
+(see [Moves](#moves)). Paths are relative to
 `https://boardgamearena.com/`.
 
 ## Transport
@@ -98,7 +99,7 @@ Game client bundles:
 No live state has been captured. The server passes gamedatas through raw and takes
 ids exactly as given. Don't assume field names.
 
-## Moves — framework-derived, NOT yet sent live
+## Moves
 
 The shape comes from BGA's framework client (`ly_studio.js`) and each game's bundle:
 
@@ -108,7 +109,12 @@ GET <gameserver>/<game>/<game>/<action>.html?<args>&lock=<uuid v4>&table=<tableI
 
 This uses the same token headers as the reads. Booleans are sent as `true` / `false`.
 An array argument is repeated as `key[]=…`. A fresh `lock` (uuid v4) goes with every
-send, as BGA's client does. The server's confirm token binds everything except the
+send, as BGA's client does. A hot-seat seat's move adds `testuser=<seat id>` (BGA's
+hot-seat view loads each seat with it, and its client then adds it to every call).
+
+**Verified live 2026-12-01** (a whole Can't Stop hot-seat game, Friendly mode, 130 moves,
+both seats): the format above, `actDiceChoice` and `actContinueChoice` (`true` and
+`false`). A success answers `{status: 1}`. Every other row below is from client code only. The server's confirm token binds everything except the
 `lock`.
 
 | Game | Action | Arguments | Tool |
@@ -135,6 +141,9 @@ send, as BGA's client does. The server's confirm token binds everything except t
   means nothing was played, and the error is returned. A 5xx or a bridge timeout
   after sending is an unknown outcome (`WriteOutcomeUnknownError`): the move may
   have been played. Re-read the game state; never resend blindly.
-- **First live move**: make it at a friendly / unranked table, then check the game
-  page. Once a move has been seen to work, update this section and the tools'
-  `FRAMEWORK_DERIVED` / `MOVE_CAVEAT` text.
+- **Unverified rows**: make the first one at a friendly / unranked table, then check
+  the game page. Once an action has been seen to work, mark its tool `verified: true`
+  and update this section.
+- **Ranked or not** is game option 201 ("Game mode": 0 Normal, 1 Friendly, 2 Arena),
+  flat in the table list and `{name, values, value}` in the single-table read. The
+  `unranked` field stayed `"0"` on a Friendly table, so it is only the fallback.

@@ -18,6 +18,8 @@ const EXPECTED_INTENT: Record<string, string> = {
   bga_get_game_state: 'lookup',
   bga_get_history: 'lookup',
   bga_cantstop_advise: 'lookup',
+  bga_cantstop_play_recommended: 'change',
+  bga_wait_for_turn: 'lookup',
   bga_cantstop_choose_dice: 'change',
   bga_cantstop_continue: 'change',
   bga_cantstop_confirm_bust: 'change',

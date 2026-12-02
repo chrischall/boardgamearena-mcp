@@ -33,7 +33,8 @@ export function tableRecord(over: Record<string, unknown> = {}): Record<string, 
       [USER_ID]: { fullname: 'PlayerOne', table_order: '1' },
       [OPPONENT_ID]: { fullname: 'PlayerTwo', table_order: '2' },
     },
-    options: { '201': { value: '1' } },
+    // Live shape: flat option id → value strings; 201 = ranking mode ("0" normal, "1" training).
+    options: { '100': '0', '101': '0', '200': '1', '201': '0', '209': '0' },
     progression: '12',
     ...over,
   };

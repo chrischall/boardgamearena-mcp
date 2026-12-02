@@ -2,10 +2,10 @@
 //
 // Moves follow BGA's framework client (docs/PLAN.md): GET
 // /<gameserver>/<game>/<game>/<action>.html?<args>&lock=<uuid v4>&table=<id>
-// &noerrortracking=true with the request-token header. That shape is derived
-// from BGA's own web client and was NOT yet sent live when this was written —
-// every preview says so, and the first real move belongs at a friendly /
-// unranked table.
+// &noerrortracking=true with the request-token header (+ testuser=<seat> for a
+// hot-seat seat). The format was verified live on 2026-12-01 by a whole Can't
+// Stop game; an action not yet seen to work live keeps MOVE_CAVEAT in its
+// preview (pass `verified: true` only for actions that have been).
 //
 // Each move is gated with mcp-utils `confirmWrite`: the first call reads the
 // table and answers a preview + confirmToken that binds the request (minus the
@@ -36,16 +36,22 @@ export const str = (v: unknown): string | undefined =>
 /** The confirm-flow sentence every move tool's description ends with. */
 export const GATE = `${CONFIRM_FLOW_SENTENCE} ${CONFIRM_INJECTION_RULE}`;
 
-/** Said in every move preview. */
+/**
+ * Said in the preview of a move whose action has not been seen to work live. The request envelope (GET,
+ * `lock`, `table`, `noerrortracking`, the token header, `testuser` for a hot-seat seat) was verified live
+ * on 2026-12-01 by a whole Can't Stop game; each game's own action names and arguments still need their
+ * own first live use.
+ */
 export const MOVE_CAVEAT =
-  'The move request follows Board Game Arena\'s own web client and had not yet been confirmed live when this ' +
-  'tool was written: make the first one at a friendly / unranked table and check the game page after.';
+  'This action\'s name and arguments come from the game\'s own web client and had not yet been seen to work ' +
+  'live when this tool was written (the request format itself is verified): make the first one at a friendly / ' +
+  'unranked table and check the game page after.';
 
 /** Said in the description of every move tool whose action shape comes only from BGA's game bundle. */
 export const FRAMEWORK_DERIVED =
-  'The action names and argument shapes are derived from Board Game Arena\'s framework and the game\'s own ' +
-  'client code and are NOT yet live-verified: try it first at a friendly / unranked table and check the game ' +
-  'page after.';
+  'The request format is live-verified (a whole Can\'t Stop game, 2026-12-01), but this game\'s action names and ' +
+  'argument shapes come from its own client code and are NOT yet live-verified: try it first at a friendly / ' +
+  'unranked table and check the game page after.';
 
 /** What a preview says about the table's ranked status. */
 export function rankedNote(ranked: boolean | undefined): string {
@@ -110,6 +116,8 @@ export interface GatedMove {
   confirmToken: string | undefined;
   /** What to read after the move was sent. */
   next: string;
+  /** The action has been seen to work live: no caveat in the preview. */
+  verified?: boolean;
 }
 
 /** Gate, then send one game action; a sent-but-unanswered move is an "unknown" result, not an error. */
@@ -140,7 +148,7 @@ export async function gatedMove(
       ...(url ? { game_page: url } : {}),
       ...o.preview,
       note: 'A fresh lock id (uuid) is added to the request when it is sent, as BGA\'s own client does.',
-      caveat: MOVE_CAVEAT,
+      ...(o.verified ? {} : { caveat: MOVE_CAVEAT }),
     },
     args: o.args,
     confirmToken: o.confirmToken,

@@ -19,6 +19,7 @@ import { registerCantStopTools } from './tools/cantstop.js';
 import { registerPickominoTools } from './tools/pickomino.js';
 import { registerDownforceTools } from './tools/downforce.js';
 import { registerPerformActionTool } from './tools/perform-action.js';
+import { registerAutoplayTools } from './tools/autoplay.js';
 import { VERSION } from './version.js';
 
 const port = readPortEnv('BGA_WS_PORT', DEFAULT_PORT);
@@ -37,6 +38,7 @@ await runMcp({
     (server) => registerPickominoTools(server, client),
     (server) => registerDownforceTools(server, client),
     (server) => registerPerformActionTool(server, client),
+    (server) => registerAutoplayTools(server, client),
   ],
   banner:
     `[boardgamearena-mcp] v${VERSION} — fetchproxy bridge on 127.0.0.1:${port}. Install ContextMint Bridge ` +

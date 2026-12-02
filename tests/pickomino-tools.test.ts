@@ -80,7 +80,7 @@ describe('bga_pickomino_roll', () => {
     const shown = JSON.stringify(first.preview);
     expect(shown).toContain('"ranked":false');
     expect(shown).toContain('Pickomino');
-    expect(shown).toMatch(/not yet been confirmed live/);
+    expect(shown).toMatch(/not yet been seen to work live/);
     expect(moves(t.transport)).toEqual([]);
   });
 

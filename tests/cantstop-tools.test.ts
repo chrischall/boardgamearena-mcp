@@ -109,6 +109,12 @@ describe('bga_cantstop_choose_dice', () => {
     expect(moves(t.transport)).toEqual([]);
   });
 
+  it('carries no "not yet live" caveat: actDiceChoice was seen to work live (2026-12-01)', async () => {
+    const t = await setup(routes(DICE_CHOICE));
+    const first = parseToolResult<Preview>(await t.harness.callTool('bga_cantstop_choose_dice', args));
+    expect(first.preview).not.toHaveProperty('caveat');
+  });
+
   it('the preview says RANKED, with the BGA rules warning, on a ranked table', async () => {
     const t = await setup(routes(DICE_CHOICE, tableRecord({ unranked: '0' })));
     const first = parseToolResult<Preview>(await t.harness.callTool('bga_cantstop_choose_dice', args));
@@ -243,6 +249,7 @@ describe('descriptions', () => {
       'bga_cantstop_choose_dice',
       'bga_cantstop_confirm_bust',
       'bga_cantstop_continue',
+      'bga_cantstop_play_recommended',
     ]);
     for (const tool of tools) {
       expect(tool.description, tool.name).toMatch(/RANKED/);

@@ -7,7 +7,9 @@ description: Read and play your Board Game Arena (boardgamearena.com, BGA) games
 
 **Ranked play:** outside assistance in RANKED Board Game Arena games breaks BGA's
 rules. Give advice and make moves only at friendly / unranked tables; when a table
-is ranked (`unranked` = `"0"` in its record), say so and do not help with the game.
+is ranked, say so and do not help with the game. Ranked = game option `201`
+("Game mode": 0 Normal, 1 Friendly, 2 Arena) is not `"1"` — a Friendly table still
+shows `unranked: "0"`, so that field is only the fallback.
 
 BGA's session lives in the browser, so every call rides your signed-in BGA tab
 through the **ContextMint Bridge** extension and the `fpx` CLI
@@ -38,7 +40,7 @@ so a token it reads there is lost and every piped call would re-read the page.
 ```sh
 source <this skill's dir>/scripts/bga.sh      # e.g. ~/.claude/skills/boardgamearena-fpx/scripts/bga.sh
 bga_init                                       # once per shell, NOT in a pipe
-bga_tables | jq '[.data.tables | to_entries[] | .value | {id, game: .game_name, ranked: (.unranked == "0")}]'
+bga_tables | jq '[.data.tables | to_entries[] | .value | {id, game: .game_name, ranked: ((.options["201"] | tostring) != "1" and .unranked == "0")}]'
 bga_gamedatas 812345678 | jq '.data.data as $d | {state: $d.gamestates[($d.gamestate.id | tostring)].name, active: $d.gamestate.active_player, args: $d.gamestate.args}'
 ```
 
@@ -60,11 +62,12 @@ refused the request (`{status: "0", error}` on stdout, the error on stderr).
 **Resolve first.** Everything takes a numeric table id: get it from `bga_tables`
 (or a table link, `…?table=<id>`), then read the state before advising or moving.
 
-## Moves — confirm-gated, framework-derived
+## Moves — confirm-gated
 
-The move request shape comes from BGA's web client (`ly_studio.js` and the games'
-own bundles) and had **not been sent live** when this skill was written: make the
-first move at an unranked / friendly table and check the game page afterwards.
+The request format and Can't Stop's `actDiceChoice` / `actContinueChoice` were
+**verified live** on 2026-12-01 (a whole hot-seat game). Every other action name
+comes from the games' own client code only: make the first one at an unranked /
+friendly table and check the game page afterwards.
 
 1. `bga_move <id> <action> [k=v…]` — a **preview only**: the table's `ranked` flag,
    the current `state`, whether that state lists the action (`action_listed`), and

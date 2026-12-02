@@ -1,7 +1,7 @@
 // Can't Stop tools: the advisor (read-only) and three confirm-gated moves.
 //
-// The moves go through the shared gate in ./moves.ts (framework-derived GET
-// action shape, confirmWrite bound to the table's move number, a preview that
+// The moves go through the shared gate in ./moves.ts (the live-verified GET
+// action format, confirmWrite bound to the table's move number, a preview that
 // says whether the table is ranked).
 
 import { McpToolError, confirmTokenParam } from '@chrischall/mcp-utils';
@@ -62,6 +62,7 @@ function gatedMove(
     preview: Rec;
     args: Rec;
     confirmToken: string | undefined;
+    verified?: boolean;
   },
 ) {
   return sharedGatedMove(client, ctx, {
@@ -174,6 +175,7 @@ export function registerCantStopTools(server: McpServer, client: BgaClient): voi
         },
         args: { table_id, combo_id, combo_side: side },
         confirmToken,
+        verified: true,
       });
     },
   );
@@ -212,6 +214,7 @@ export function registerCantStopTools(server: McpServer, client: BgaClient): voi
         },
         args: { table_id, choice },
         confirmToken,
+        verified: true,
       });
     },
   );

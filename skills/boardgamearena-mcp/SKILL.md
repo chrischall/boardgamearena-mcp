@@ -35,9 +35,13 @@ when a table is ranked.
   turn and in the matching state only: `bga_cantstop_choose_dice {combo_id,
   combo_side}`, `bga_cantstop_continue {choice: "continue"|"stop"}`,
   `bga_cantstop_confirm_bust`. The preview says whether the table is ranked.
-  The move request shape comes from BGA's web client and had not been sent live
-  when written — make the first move at an unranked table and check the page.
+  Dice choices and continue / stop are live-verified (a whole game, 2026-12-01);
+  confirming a bust is not yet.
   An `unknown` status means the move may have been played: re-read, don't resend.
+- **Play a whole game (unranked tables only):** loop `bga_wait_for_turn
+  {table_id}` → `bga_cantstop_play_recommended {table_id}` (preview, then repeat
+  with `confirmToken`) until `bga_wait_for_turn` reports `ended`. Autoplay is
+  refused on ranked tables and when the ranked flag is unknown.
 
 ## Pickomino
 
@@ -66,9 +70,9 @@ when a table is ranked.
   an action no typed tool covers; the preview says whether the current state
   lists it in `possibleactions`. Prefer the typed tools.
 
-Every Pickomino, Downforce and generic action shape is derived from BGA's
-framework and the games' own client code, NOT yet live-verified: make the first
-one at an unranked table and check the game page after.
+The request format is live-verified, but every Pickomino, Downforce and generic
+action name and argument comes from the games' own client code, NOT yet
+live-verified: make the first one at an unranked table and check the game page after.
 
 ## In context groups
 

@@ -32,6 +32,7 @@ describe('tool annotations', () => {
       'bga_cantstop_choose_dice',
       'bga_cantstop_confirm_bust',
       'bga_cantstop_continue',
+      'bga_cantstop_play_recommended',
       'bga_downforce_bid',
       'bga_downforce_choose',
       'bga_downforce_decline_move',
@@ -47,6 +48,7 @@ describe('tool annotations', () => {
       'bga_pickomino_roll',
       'bga_pickomino_take_die',
       'bga_pickomino_take_tile',
+      'bga_wait_for_turn',
     ]);
   });
 
@@ -83,6 +85,7 @@ describe('tool annotations', () => {
       'bga_cantstop_choose_dice',
       'bga_cantstop_confirm_bust',
       'bga_cantstop_continue',
+      'bga_cantstop_play_recommended',
       'bga_downforce_bid',
       'bga_downforce_choose',
       'bga_downforce_decline_move',

@@ -24,6 +24,13 @@ const str = (v: unknown): string | undefined =>
 
 /** `unranked` on a table record: `"0"` = ranked. Anything else unrecognised stays undefined. */
 export function isRanked(rec: Rec): boolean | undefined {
+  // Game option 201 is "Game mode": 0 Normal, 1 Friendly (no rating), 2 Arena.
+  // Live 2026-12-01: a Friendly-mode hot-seat table still had `unranked: "0"`,
+  // so the option wins when present and the `unranked` field is the fallback.
+  // The table list sends it flat ("1"); the single-table read as {name, value}.
+  const raw = asRec(rec.options)['201'];
+  const mode = str(raw && typeof raw === 'object' ? asRec(raw).value : raw);
+  if (mode === '1') return false;
   const u = str(rec.unranked);
   if (u === '0') return true;
   if (u === undefined) return undefined;

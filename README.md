@@ -65,6 +65,7 @@ message saying to sign in.
 | `bga_cantstop_choose_dice` | Can't Stop move: pick a dice pairing |
 | `bga_cantstop_continue` | Can't Stop move: roll again or stop and save progress |
 | `bga_cantstop_confirm_bust` | Can't Stop move: acknowledge a bust |
+| `bga_cantstop_play_recommended` | Can't Stop move: play the advisor's pick for whatever decision is pending. Refused on ranked tables |
 | `bga_pickomino_advise` | Pickomino: pure maths, no table read. Ranks which face to keep by exact expected worms, and says whether to stop or roll on |
 | `bga_pickomino_roll` | Pickomino move: roll the remaining dice |
 | `bga_pickomino_take_die` | Pickomino move: keep every die of one face |
@@ -74,6 +75,7 @@ message saying to sign in.
 | `bga_downforce_move_car` | Downforce move: move a car |
 | `bga_downforce_decline_move` | Downforce move: decline a movement |
 | `bga_downforce_choose` | Downforce move: keep a power, choose a joker colour, bet colour, colour to remove, or the movement order |
+| `bga_wait_for_turn` | Any game: wait (polling) until it is your move, the game ends, or a timeout |
 | `bga_perform_action` | Any game: send any named action with raw args, as an escape hatch for actions no typed tool covers |
 
 **Moves are confirm-gated.** The first call sends nothing. It returns a preview and a
@@ -84,9 +86,11 @@ tool refuses when it is clearly someone else's turn. If a move gets no answer fr
 the result's status is `unknown`: the move may have been played. Re-read the table with
 `bga_get_game_state` before you try again.
 
-**Move shapes are not yet live-verified.** The request shape comes from BGA's own web
-client and each game's client code, not from a captured move. So make your first move
-with each tool at a friendly / unranked table, then check the game page.
+**Which moves are live-verified.** The request format was verified live on 2026-12-01
+by a whole Can't Stop game, played by `bga_cantstop_play_recommended` (130 moves:
+dice choices and continue / stop). Confirming a bust, and every Pickomino, Downforce
+and generic action, still come only from each game's client code: make your first one
+at a friendly / unranked table, then check the game page.
 Pickomino's moves take a `lastop` argument, the id of the last operation BGA's client
 processed. Where BGA exposes it is not verified yet, so the tools take it explicitly.
 

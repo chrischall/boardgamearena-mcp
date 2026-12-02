@@ -7,6 +7,7 @@ import { registerCantStopTools } from '../src/tools/cantstop.js';
 import { registerPickominoTools } from '../src/tools/pickomino.js';
 import { registerDownforceTools } from '../src/tools/downforce.js';
 import { registerPerformActionTool } from '../src/tools/perform-action.js';
+import { registerAutoplayTools } from '../src/tools/autoplay.js';
 
 /** Synthetic values only — never a real token or account id. */
 export const TOKEN = 'SynthTok0123456';
@@ -77,6 +78,7 @@ export const ALL_REGISTRARS = [
   registerPickominoTools,
   registerDownforceTools,
   registerPerformActionTool,
+  registerAutoplayTools,
 ];
 
 export async function harnessFor(routes: Record<string, unknown> = {}) {
