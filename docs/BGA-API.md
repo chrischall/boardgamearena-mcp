@@ -54,13 +54,15 @@ In both modes the game's public client code (`x.boardgamearena.net`) and the wik
 - The same page carries the signed-in user id as `'user_id': '<digits>'`. It is
   also the `current_player_id` global.
 - Every XHR sends `X-Request-Token: <token>` and `X-Requested-With: XMLHttpRequest`.
-- **Signed out**: through the bridge, the page has no token. Anonymous pages do carry
-  a token, with a negative `user_id`, so in direct mode a page without a positive
-  `user_id` counts as signed out.
+- **Signed out**: an anonymous visitor's page still carries a request token, with a
+  negative `user_id`. So in both modes a page without a token, or without a positive
+  `user_id`, counts as signed out (`BgaSessionError`); in direct mode the server signs
+  in again once first.
 - The token is read once per process (single-flight). The server re-reads it and
   retries exactly once after any of: HTTP 401/403, an HTML page where JSON was
-  expected (BGA's sign-in page), or a failure envelope whose `error` mentions the
-  token.
+  expected (BGA's sign-in page), or a stale-token failure envelope: `code` 806, or an
+  `error` naming the request token (`/request.?token/i`). A game's own refusal that
+  mentions tokens ("You do not have enough tokens to do this") is not retried.
 
 ## Envelope
 
@@ -321,9 +323,11 @@ both seats): the format above, `actDiceChoice` and `actContinueChoice` (`true` a
   actions omit the field, so a caller must treat it as optional. This changed with the
   Can't Stop autoplay (#2): before it, every preview carried `caveat`.
 - **Outcomes.** A move answers with the same envelope. A refusal envelope or a 4xx
-  means nothing was played, and the error is returned. A 5xx or a bridge timeout
-  after sending is an unknown outcome (`WriteOutcomeUnknownError`): the move may
-  have been played. Re-read the game state; never resend blindly.
+  means nothing was played, and the error is returned. A 5xx, a timeout, or any
+  transport failure that may have come after sending (a reset connection, a body cut
+  off mid-read) is an unknown outcome (`WriteOutcomeUnknownError`): the move may
+  have been played. Only a failure provably before sending (DNS, a refused
+  connection, a certificate error) stays a plain error. Re-read the game state; never resend blindly.
 - **Unverified rows**: make the first one at a friendly / unranked table, then check
   the game page. Once an action has been seen to work, set `verified: true` on its
   `ActionSpec` in its plugin, src/plugins/<game>.ts (every tool that sends it follows) and update

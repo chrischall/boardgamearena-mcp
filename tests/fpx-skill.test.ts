@@ -206,6 +206,22 @@ for (const [name, shellPath, flags] of SHELLS) {
       expect(r.stderr).toContain('This table does not exist');
     });
 
+    it('a game refusal that mentions tokens is not a stale request token: 6, sent once, no re-read', () => {
+      put('table', JSON.stringify({ status: '0', error: 'You do not have enough tokens to do this' }));
+      const r = run(`bga_table ${TABLE_ID}`);
+      expect(r.code).toBe(6);
+      expect(r.stderr).toContain('You do not have enough tokens to do this');
+      expect(urls(r.calls).filter((u) => u.endsWith('/gameinprogress'))).toHaveLength(1);
+      expect(urls(r.calls).filter((u) => u.includes('/table/table/'))).toHaveLength(1);
+    });
+
+    it('BGA\'s stale-token code 806 re-reads the token once even without the word "token"', () => {
+      put('tables.1', JSON.stringify({ status: '0', code: 806, error: 'Please reload the page' }));
+      const r = run('bga_tables');
+      expect(r.code).toBe(0);
+      expect(urls(r.calls).filter((u) => u.endsWith('/gameinprogress'))).toHaveLength(2);
+    });
+
     it('returns 4 with the body when BGA answers non-2xx', () => {
       put('table.exit', '4');
       put('table', 'Bad gateway');

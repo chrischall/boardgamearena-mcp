@@ -17,7 +17,14 @@
 
 import { codeUrl } from './game-code.js';
 import { randomUUID } from 'node:crypto';
-import { McpToolError, WriteOutcomeUnknownError, isTimeoutError, truncateErrorMessage } from '@chrischall/mcp-utils';
+import {
+  McpToolError,
+  WriteOutcomeUnknownError,
+  describeTransportFailure,
+  isTimeoutError,
+  transportCauseCode,
+  truncateErrorMessage,
+} from '@chrischall/mcp-utils';
 import { isBridgeTransport, type BgaTransport, type BridgeTransport, type FetchResult } from './transport.js';
 
 export const ORIGIN = 'https://boardgamearena.com';
@@ -51,9 +58,13 @@ export function extractRequestToken(html: string): string | undefined {
   return /requestToken['"]?\s*:\s*['"]([A-Za-z0-9]+)['"]/.exec(html)?.[1];
 }
 
-/** The signed-in user's numeric id from the same page (`'user_id': '<digits>'`). */
+/**
+ * The signed-in user's numeric id from the same page (`'user_id': '<digits>'`). An anonymous
+ * visitor's page carries a NEGATIVE id (and a request token): that, or 0, is no user.
+ */
 export function extractUserId(html: string): string | undefined {
-  return /(?<![A-Za-z0-9_])['"]?user_id['"]?\s*:\s*['"]?(\d+)['"]?/.exec(html)?.[1];
+  const id = /(?<![A-Za-z0-9_])['"]?user_id['"]?\s*:\s*['"]?(-?\d+)['"]?/.exec(html)?.[1];
+  return id !== undefined && /^[1-9]\d*$/.test(id) ? id : undefined;
 }
 
 export type QueryValue = string | number | boolean | undefined | null | ReadonlyArray<string | number | boolean>;
@@ -96,7 +107,7 @@ export function newLockId(): string {
 
 interface Session {
   token: string;
-  userId: string | undefined;
+  userId: string;
 }
 
 /** A failure that may mean a stale token: retried once with a fresh one. */
@@ -209,9 +220,7 @@ export class BgaClient {
 
   /** The signed-in user's BGA id. */
   async userId(): Promise<string> {
-    const s = await this.ensureSession();
-    if (!s.userId) throw new BgaSessionError('no user id on the signed-in page');
-    return s.userId;
+    return (await this.ensureSession()).userId;
   }
 
   /**
@@ -221,7 +230,7 @@ export class BgaClient {
   async refreshSession(): Promise<string> {
     this.session = undefined;
     const s = await this.ensureSession();
-    return `signed in to Board Game Arena as user ${s.userId ?? '(unknown id)'}`;
+    return `signed in to Board Game Arena as user ${s.userId}`;
   }
 
   /**
@@ -236,10 +245,12 @@ export class BgaClient {
   /**
    * Send a game action (a move). BGA's game actions are GETs too, so this is
    * {@link bgaGet} with write-outcome semantics: a refusal envelope or a 4xx is
-   * a plain error (nothing happened), but a 5xx or a bridge timeout AFTER the
-   * request went out is a {@link WriteOutcomeUnknownError} — the move may have
-   * been played, so it must be checked, never blindly re-sent. A stale token
-   * (refused before acting) is still re-read and retried once.
+   * a plain error (nothing happened), but a 5xx, a timeout, or any transport
+   * failure that may have come after the request went out (a reset or cut-off
+   * connection) is a {@link WriteOutcomeUnknownError} — the move may have been
+   * played, so it must be checked, never blindly re-sent. Only a failure that
+   * provably came before sending (see {@link mayHaveBeenSent}) stays a plain
+   * error. A stale token (refused before acting) is still re-read and retried once.
    */
   async bgaAction<T = unknown>(path: string, query?: Record<string, QueryValue>): Promise<T> {
     return this.request<T>(path, query, true);
@@ -261,8 +272,8 @@ export class BgaClient {
           headers: { 'X-Request-Token': token, 'X-Requested-With': 'XMLHttpRequest' },
         });
       } catch (e) {
-        if (action && isTimeoutError(e)) throw unknownOutcome(bare, e);
-        throw e;
+        if (action && mayHaveBeenSent(e)) throw unknownOutcome(bare, e);
+        throw describeFailure(e);
       }
       if (action && res.status >= 500) throw unknownOutcome(bare, new BgaApiError(`HTTP ${res.status}`, res.status));
       try {
@@ -299,13 +310,15 @@ export class BgaClient {
       // An HTML page where JSON was expected: BGA serves its sign-in page.
       throw new AuthLooking('answered an HTML page instead of JSON');
     }
-    const env = (json ?? {}) as { status?: unknown; data?: unknown; results?: unknown; error?: unknown };
+    const env = (json ?? {}) as { status?: unknown; code?: unknown; data?: unknown; results?: unknown; error?: unknown };
     // Most endpoints answer {status, data}; the game catalogue (gameDetails) answers {status, results}.
     if (env.status === 1 || env.status === '1') return env.data ?? env.results;
     const said = typeof env.error === 'string' && env.error.trim() ? env.error.trim() : 'no error text';
-    // Heuristic: BGA's failure envelope carries no machine-readable auth code,
-    // so a complaint about the token is the one we treat as a stale session.
-    if (/token/i.test(said)) throw new AuthLooking(`refused the request token (${truncateErrorMessage(said, 200)})`);
+    // A stale request token is BGA's code 806, or an error that names the REQUEST token. A game's own
+    // refusal can mention tokens ("You do not have enough tokens to do this"): that is not one.
+    if (Number(env.code) === STALE_TOKEN_CODE || /request.?token/i.test(said)) {
+      throw new AuthLooking(`refused the request token (${truncateErrorMessage(said, 200)})`);
+    }
     throw new BgaApiError(`Board Game Arena refused GET ${bare}: ${truncateErrorMessage(said, 300)}`);
   }
 
@@ -332,6 +345,9 @@ export class BgaClient {
           if (!page.userId) throw new BgaSessionError('no signed-in user after signing in', this.mode);
         }
         if (!page.token) throw new BgaSessionError('no request token on the page', this.mode);
+        // An anonymous page (a signed-out browser) still carries a token, with a negative user_id: in
+        // either mode, no positive user id is not signed in, so the healthcheck and every tool agree.
+        if (!page.userId) throw new BgaSessionError('no signed-in user on the page', this.mode);
         const s: Session = { token: page.token, userId: page.userId };
         this.session = s;
         return s;
@@ -341,6 +357,57 @@ export class BgaClient {
     }
     return this.sessionInFlight;
   }
+}
+
+/** BGA's failure-envelope code for a stale request token (also seen on sign-in). */
+const STALE_TOKEN_CODE = 806;
+
+/** Socket / DNS / TLS codes that mean the request never reached BGA. */
+const NOT_SENT_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'EAI_FAIL', 'EAI_NONAME', 'ECONNREFUSED']);
+const CERT_CODE = /CERT|^UNABLE_TO_VERIFY_LEAF_SIGNATURE$/;
+
+/**
+ * Errors our transports throw before the request goes out: a direct sign-in that failed, or a bridge
+ * that could not hand the request to a browser tab.
+ */
+const NOT_SENT_ERRORS = new Set([
+  'BgaLoginError',
+  'FetchproxyBridgeDownError',
+  'FetchproxyNoTabError',
+  'FetchproxyTabOpeningError',
+  'FetchproxyScopeError',
+  'FetchproxySessionNotReadyError',
+  'FetchproxyHelloRejectedError',
+  'FetchproxyProtocolVersionError',
+  'FetchproxyExtensionUpdateRequiredError',
+  'FetchproxyCapabilityUnavailableError',
+]);
+
+/**
+ * Whether a transport failure may have come after the request reached BGA. True unless it provably
+ * came before sending: DNS (ENOTFOUND, EAI_AGAIN), a refused connection, an untrusted certificate,
+ * or one of {@link NOT_SENT_ERRORS}. A reset socket (`fetch failed` / ECONNRESET), a body cut off
+ * mid-read (`terminated`) and a timeout all count as sent.
+ */
+function mayHaveBeenSent(e: unknown): boolean {
+  if (isTimeoutError(e)) return true;
+  const name = e && typeof e === 'object' ? (e as { name?: unknown }).name : undefined;
+  if (typeof name === 'string' && NOT_SENT_ERRORS.has(name)) return false;
+  const code = transportCauseCode(e);
+  return !(code !== undefined && (NOT_SENT_CODES.has(code) || CERT_CODE.test(code)));
+}
+
+/** A transport failure, said with BGA's host and the cause instead of undici's bare "fetch failed" / "terminated". */
+function describeFailure(e: unknown): unknown {
+  const described = describeTransportFailure(e, ORIGIN, 'Board Game Arena');
+  if (described) return described;
+  if (e instanceof TypeError && e.message === 'terminated') {
+    return new McpToolError(
+      `Board Game Arena (${new URL(ORIGIN).host}) closed the connection before the answer was complete (terminated).`,
+      { kind: 'transport', hint: 'Retry shortly; BGA may be busy or in maintenance.', cause: e },
+    );
+  }
+  return e;
 }
 
 /** A game action that was sent but got no usable answer: it may have been played. */
