@@ -10,7 +10,7 @@ import {
   createFetchproxyTransport,
   type FetchproxyTransport as FetchproxyVerbTransport,
 } from '@chrischall/mcp-utils/fetchproxy';
-import type { BgaTransport, BridgeProbeResult, BridgeStatus, FetchInit, FetchResult } from './transport.js';
+import type { BridgeTransport, BridgeProbeResult, BridgeStatus, FetchInit, FetchResult } from './transport.js';
 
 /** The fleet's shared fetchproxy concentrator port (ContextMint Bridge dials it). */
 export const DEFAULT_PORT = 37_149;
@@ -25,7 +25,8 @@ export interface FetchproxyTransportOptions {
   fetchTimeoutMs?: number;
 }
 
-export class FetchproxyTransport implements BgaTransport {
+export class FetchproxyTransport implements BridgeTransport {
+  readonly kind = 'bridge' as const;
   private readonly inner: FetchproxyVerbTransport;
 
   constructor(opts: FetchproxyTransportOptions) {

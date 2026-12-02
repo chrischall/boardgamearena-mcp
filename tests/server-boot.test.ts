@@ -26,16 +26,21 @@ describe('server boot (bundled artifact, no node_modules)', () => {
     }
   }, 120_000);
 
-  it('answers initialize + tools/list', async () => {
+  /** Boot the bundle with `env`, run the handshake, and return the tool names and stderr. */
+  async function boot(env: Record<string, string>): Promise<{ tools: string[]; stderr: string }> {
     const dir = mkdtempSync(join(tmpdir(), 'boardgamearena-mcp-boot-'));
     const bundleCopy = join(dir, 'bundle.js');
     copyFileSync(BUNDLE, bundleCopy);
-
+    const base = { ...process.env };
+    delete base.BGA_USERNAME;
+    delete base.BGA_PASSWORD;
     const child = spawn(process.execPath, [bundleCopy], {
       cwd: dir,
-      env: { ...process.env, HOME: dir, BGA_WS_PORT: '41777' },
+      env: { ...base, HOME: dir, BGA_WS_PORT: '41777', ...env },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
 
     const tools = await new Promise<string[]>((resolve, reject) => {
       let buf = '';
@@ -73,7 +78,22 @@ describe('server boot (bundled artifact, no node_modules)', () => {
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
       child.stdin.write(rpc(2, 'tools/list', {}));
     });
+    return { tools, stderr };
+  }
 
+  it('without credentials: answers initialize + tools/list over the browser bridge', async () => {
+    const { tools, stderr } = await boot({});
     expect(tools).toContain('bga_healthcheck');
+    expect(stderr).toContain('fetchproxy bridge');
+  });
+
+  it('with BGA_USERNAME / BGA_PASSWORD: boots in direct mode with the same tools, signing in lazily', async () => {
+    // Synthetic credentials: listing tools makes no request, so nothing is sent to BGA.
+    const bridged = (await boot({})).tools;
+    const { tools, stderr } = await boot({ BGA_USERNAME: 'boot.test', BGA_PASSWORD: 'synthetic-not-real' });
+    expect(tools).toEqual(bridged);
+    expect(stderr).toContain('signs in to Board Game Arena directly');
+    expect(stderr).not.toContain('synthetic-not-real');
+    expect(stderr).not.toContain('fetchproxy bridge on');
   });
 });

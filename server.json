@@ -17,6 +17,20 @@
       },
       "environmentVariables": [
         {
+          "name": "BGA_USERNAME",
+          "description": "Your Board Game Arena username (or email). With BGA_PASSWORD set too, the server signs in to BGA itself (the default). Leave both empty to use your signed-in browser through ContextMint Bridge instead.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        },
+        {
+          "name": "BGA_PASSWORD",
+          "description": "Your Board Game Arena password (the account needs one: Google, Apple or Facebook sign-ins must set a password in BGA first). A wrong password is not retried, to avoid BGA's lockout after 3 attempts.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": true
+        },
+        {
           "name": "BGA_WS_PORT",
           "description": "Override the fetchproxy WebSocket port (default 37149).",
           "isRequired": false,
