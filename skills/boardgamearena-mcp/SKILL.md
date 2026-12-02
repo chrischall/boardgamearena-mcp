@@ -95,6 +95,18 @@ a game has them.
    this table's settings (each with what it means; they change the rules), the
    rules summary and strategy tips from the BGA wiki as text (`section` reads one
    part; the headings are listed), and the most-liked rulebooks and videos.
+   **Read it before the first move and find the rule that punishes you** — the
+   one a greedy move breaks. In Heat it is the corner limit: crossing a corner
+   faster than its limit costs Heat, and with none left the car spins out (back,
+   gear 1, more Stress). A player who maximises speed every turn never finishes;
+   plan every move against what that rule costs, and look a turn ahead.
+   Then find the data that rule needs. `bga_game_data {table_id}` outlines the
+   game's own data (board, circuit, pieces, your private hand) and `path` reads
+   any part in full: in Heat, `circuitDatas.corners` gives each corner's `speed`
+   limit and its `sector` (the cells up to the next corner), and
+   `constructors.<n>` gives each car's `gear`, `engine` (Heat left) and
+   `distanceToCorner`. When a field's meaning is unclear,
+   `bga_search_game_code {table_id, query}` shows how the game's own code uses it.
 2. `bga_get_game_state {table_id}` — what is on offer now: the state, its
    `prompt`, `possibleactions` and `args` (where the choices are, e.g. card ids).
    Where several players act at once it lists `still_to_act`; at a hot-seat table
@@ -111,7 +123,7 @@ same tools carry what was learned by playing them: `bga_get_game_state` adds
 `game_view` (the decoded position, notes, the typed tools), `bga_game_actions`
 marks each action's `known` live-verified arguments, and `bga_perform_action`
 checks them and fills in what the table holds. `bga_play_recommended {table_id}`
-plays the advisor's move at any game with one (Can't Stop, Pickomino, 6 nimmt!);
+plays the advisor's move at any game with one (Can't Stop, Pickomino, 6 nimmt!, Heat);
 the per-game `*_play_recommended` tools do the same for their own game.
 
 Heat (`heat`) was played this way end to end on 2026-12-01: `actPlan

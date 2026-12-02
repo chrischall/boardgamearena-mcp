@@ -68,6 +68,14 @@
       "description": "Read a table's move history (game log) as text"
     },
     {
+      "name": "bga_game_data",
+      "description": "Any game's own data (outline, or a path in full)"
+    },
+    {
+      "name": "bga_search_game_code",
+      "description": "Search a game's client code for a field or word"
+    },
+    {
       "name": "bga_game_actions",
       "description": "How any game sends its actions (argument names and code context), read from the game's client code"
     },

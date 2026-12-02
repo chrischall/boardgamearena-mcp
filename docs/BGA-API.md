@@ -210,6 +210,14 @@ both seats): the format above, `actDiceChoice` and `actContinueChoice` (`true` a
 | Downforce | `movementOrderChosen` | `order` (e.g. `inverse`) | `bga_downforce_choose` (`movement_order`) |
 | 6 nimmt! | `actCardSelect` | `card_id` (the card's id, not its number) | `bga_sechsnimmt_play_card` |
 | 6 nimmt! | `actTakeRow` / `actRowSelect` | `row_id` (1-4) | `bga_sechsnimmt_take_row` |
+| Heat | `actPlan` | `cardIds` (JSON list of card ids; their count is the gear) | `bga_perform_action` / `bga_play_recommended` |
+| Heat | `actChooseSpeed` | `speed`, `choice` (JSON of `args.speeds[speed].choices[0]`) | `bga_perform_action` / `bga_play_recommended` |
+| Heat | `actReact` | `symbol`, `entries` (JSON list of the symbol's entry keys), `n` | `bga_perform_action` / `bga_play_recommended` |
+| Heat | `actPassReact` | none | `bga_perform_action` / `bga_play_recommended` |
+| Heat | `actSlipstream` | `speed` (a key of `args.speeds`; `0` declines) | `bga_perform_action` / `bga_play_recommended` |
+| Heat | `actCheckCorner` | none | `bga_perform_action` / `bga_play_recommended` |
+| Heat | `actDiscard` | `cardIds` (JSON list; `"[]"` keeps the hand) | `bga_perform_action` / `bga_play_recommended` |
+| Heat | `actCryCauseNotEnoughHeatToPay` / `actConfirmResults` | none | `bga_perform_action` |
 | Any | any `<action>` | raw args (`lock`, `table` and `noerrortracking` are refused) | `bga_perform_action` |
 
 - Pickomino's game client sends these through `bgaPerformAction`. `lastop` is the
@@ -218,6 +226,13 @@ both seats): the format above, `actDiceChoice` and `actContinueChoice` (`true` a
   owner's position counted on from the player (1 = next seat) with `pid` = the owner's
   id. **Verified live 2026-12-01** (a whole hot-seat game): `RollDice`, `getadie`,
   `getatile` (grill and steal).
+- Heat has no typed tools: its actions go through `bga_perform_action` (or the advisor's
+  `bga_play_recommended`). **Verified live 2026-12-02** (hot-seat races 956863919 and
+  956880512, Friendly mode, both seats, to the finish): `actPlan`, `actChooseSpeed`,
+  `actReact` (adrenaline, cooldown), `actPassReact`, `actSlipstream` (a speed and `0`),
+  `actCheckCorner`, `actDiscard` (`"[]"` and a card). `actCryCauseNotEnoughHeatToPay` and
+  `actConfirmResults` are still unseen. The corner data the advisor reads is in
+  `circuitDatas.corners` and `args._private.cells` (see the module notes).
 - **Outcomes.** A move answers with the same envelope. A refusal envelope or a 4xx
   means nothing was played, and the error is returned. A 5xx or a bridge timeout
   after sending is an unknown outcome (`WriteOutcomeUnknownError`): the move may

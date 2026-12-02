@@ -19,7 +19,7 @@ import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta, LOOKUP } from './hints.js';
 import { readAnnotations, tableIdArg } from './common.js';
 import { activeHotseat } from './moves.js';
-import { gameModule, typedTools } from '../games/modules.js';
+import { type GameModule, gameModule, typedTools } from '../games/modules.js';
 
 type Rec = Record<string, unknown>;
 
@@ -60,6 +60,15 @@ function briefStatus(t: TableTurn): string {
 }
 
 const LIST_VIEWS = ['compact', 'full', 'brief'] as const;
+
+/** A game's decoded position; a reader that throws reports its error instead of failing the whole state read. */
+function positionOf(mod: GameModule, gd: Record<string, unknown>, actor: string | undefined): { position?: unknown; position_error?: string } {
+  try {
+    return { position: mod.position!(gd, actor) };
+  } catch (e) {
+    return { position_error: (e as Error).message };
+  }
+}
 
 export function registerTableTools(server: McpServer, client: BgaClient): void {
   server.registerTool(
@@ -181,7 +190,7 @@ export function registerTableTools(server: McpServer, client: BgaClient): void {
       const gameView = mod
         ? {
             game_view: {
-              ...(mod.position ? { position: mod.position(gd, seat ?? me) } : {}),
+              ...(mod.position ? positionOf(mod, gd, seat ?? me) : {}),
               notes: mod.notes,
               typed_tools: typedTools(mod),
             },

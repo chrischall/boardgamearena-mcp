@@ -8,6 +8,7 @@ import { McpToolError } from '@chrischall/mcp-utils';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { phpAssoc, type BgaClient } from '../client.js';
+import { searchCode } from '../game-data.js';
 import { codeFilesOf, codeVersionOf, findActionCalls, findDynamicCalls, type ActionCall } from '../game-code.js';
 import { gameRefOf, getGamedatas, getTableRecord, stateName } from '../tables.js';
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
@@ -139,6 +140,34 @@ export function registerGameActionsTool(server: McpServer, client: BgaClient): v
         ...(mod ? { game_notes: mod.notes } : {}),
         how_to_send: HOW_TO_SEND,
       });
+    },
+  );
+
+  server.registerTool(
+    'bga_search_game_code',
+    {
+      title: 'Search a game\'s code',
+      description: untrustedDescription(
+        'Search the game at a Board Game Arena table\'s own client code for a word (case-insensitive), to learn ' +
+          'what a data field or state argument means from how the game uses it — e.g. "corners" or ' +
+          '"distanceToCorner" in Heat, "speed_cards" in Downforce. Returns the number of hits and code around the ' +
+          'first few. Pairs with bga_game_data (where the data is) and bga_game_rules (what the rules say). ' +
+          `Read-only. ${RANKED_WARNING}`,
+      ),
+      annotations: readAnnotations('Search a game\'s code'),
+      _meta: bgaMeta('lookup', { aliases: ['search game code', 'what does this field mean'] }),
+      inputSchema: z.object({
+        table_id: tableIdArg,
+        query: z.string().min(2).max(80).describe('The text to find (a field name, a word in the UI).'),
+        context: z.coerce.number().int().min(30).max(1500).optional().describe('Characters either side of each hit (default 200).'),
+        max_hits: z.coerce.number().int().min(1).max(30).optional().describe('Snippets returned (default 8).'),
+      }),
+    },
+    async ({ table_id, query, context, max_hits }) => {
+      const ref = gameRefOf(await getTableRecord(client, table_id), table_id);
+      const code = await readCode(ref.game, ref.gameserver, ref.tableId);
+      const r = searchCode(code.text, query, context ?? 200, max_hits ?? 8);
+      return bgaResult({ table_id: ref.tableId, game: ref.game, code_version: code.version, query, ...r });
     },
   );
 }

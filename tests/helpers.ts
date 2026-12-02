@@ -10,6 +10,7 @@ import { registerSechsnimmtTools } from '../src/tools/sechsnimmt.js';
 import { registerGameActionsTool } from '../src/tools/game-actions.js';
 import { registerGameRulesTool } from '../src/tools/game-rules.js';
 import { registerPlayTool } from '../src/tools/play.js';
+import { registerGameDataTool } from '../src/tools/game-data.js';
 import { registerPerformActionTool } from '../src/tools/perform-action.js';
 import { registerAutoplayTools } from '../src/tools/autoplay.js';
 
@@ -96,6 +97,7 @@ export const ALL_REGISTRARS = [
   registerGameActionsTool,
   registerGameRulesTool,
   registerPlayTool,
+  registerGameDataTool,
   registerPerformActionTool,
   registerAutoplayTools,
 ];
