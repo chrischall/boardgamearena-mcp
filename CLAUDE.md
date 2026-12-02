@@ -27,8 +27,8 @@ generic reads and a generic action tool.
   until it ends: BGA locks after 3 wrong attempts, so never add a retry. Cookies stay
   in memory. In direct mode, a session page without a positive user id makes the
   client call `transport.reauthenticate()` once. The password is never logged, put in
-  an error, or returned. Not yet seen signing in live with a real password (the owner
-  runs that check); the wire shape comes from BGA's sign-in bundle (docs/BGA-API.md).
+  an error, or returned. Verified live 2026-12-02 (the owner's account: sign-in, then the
+  session page and a table-list XHR over the direct session).
 - **Request token.** Every XHR sends `X-Request-Token` (scraped from
   `requestToken: '…'` on `/gameinprogress`) plus `X-Requested-With`. The user id
   comes from the same page. `src/client.ts` reads the page once (single-flight).

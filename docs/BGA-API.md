@@ -27,6 +27,8 @@ Two transports, chosen at startup (`src/transport-select.ts`):
      `data.failed` is a wrong password (BGA allows 3), `data.wait_until` (unix seconds)
      is a lockout, and anything else carries `data.message`. A failure envelope with
      `code: 806` is a stale request token: re-read the page and post once more.
+  Verified live 2026-12-02: a real account signed in this way, then read its session
+  page and the table list over the direct session.
   3. There is no captcha and no second factor on this path (the only captcha in the
      bundle is for creating a Studio account). `/account/auth/getRequestToken.html`
      (`{bgapp: "bga"}`) also mints a token; the server reads it from the page instead.
