@@ -108,8 +108,32 @@ itself) and `NUMTESS` (stack sizes). States: `playerTurn` 2 (`RollDice`), `getdi
 
 ### Downforce
 
-No live state has been captured. The server passes gamedatas through raw and takes
-ids exactly as given. Don't assume field names.
+Captured live on a two-seat hot-seat race (2026-12-01). The tools pass ids through raw;
+`gamedatas` holds:
+
+- `hand`: `{<card id>: {id, type, type_arg, location, location_arg}}` (your own cards;
+  a hot seat's with `testuser`).
+- `speed_cards`: keyed by **`type_arg`** → `[[spaces, colour], …]`; a colour can be
+  `Joker`. A speed card is named by its `type_arg` in every action (`card`, `card_id`):
+  the card id is refused with "This card is not in your hand".
+- `cars`: `{<colour>: {car_color, car_owner, car_location}}`; `players[id].cars` is a
+  comma list of the colours a player won at auction.
+- `race_payouts`, `bet_payouts`, `powers_details`, `board_*` (board geometry),
+  `current_section`, `discard_pile`.
+
+States (gamestate id → name, args):
+
+| id | name | args |
+|---|---|---|
+| 2 | `auctionTurn` (multi-active) | `color` up for auction, `auction_turn` (`1/6`), `players_that_must_bid`, `players_that_cant_bid` |
+| 11 | `playerTurn` | none: play a speed card |
+| 12 | `moveCar` | `color`, `speed`, `paths` (lists of spaces; the destination is a path's last space), `can_pass`, `power` |
+| 13 | `chooseJokerColor` | a list of colours |
+| 14 | `betTurn` (multi-active) | `bet` (1–3), `colors` |
+| 15 / 16 / 3 | `chooseColorToRemove` / `chooseMovementsOrder` / `prepareRace` | not reached live |
+
+A bid that does not use a card of the auctioned colour is refused while you hold one
+("You may not play this card because you have a card with the correct color on it").
 
 ## Moves
 

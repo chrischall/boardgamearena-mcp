@@ -121,8 +121,14 @@ bga_gamedatas 812345678 | jq '.data.data.op | [.[]] | sort_by(.op_id|tonumber)
 
 ### Downforce (`downforce`, 1195)
 
-No live state captured yet: read `gamedatas` raw (`.data.data`) and take ids from
-what it holds — do not assume field names.
+Speed cards are named by `type_arg`, not card id (tested live, 2026-12-01):
+
+```sh
+# your hand as type_arg → moves
+bga_gamedatas 812345678 | jq -c '.data.data as $d | [$d.hand[] | {card: .type_arg, moves: $d.speed_cards[.type_arg]}]'
+# the current state and its args (moveCar: color, speed, paths; destination = a path's last space)
+bga_gamedatas 812345678 | jq -c '.data.data | {state: .gamestates[.gamestate.id|tostring].name, args: .gamestate.args}'
+```
 
 ## History
 
@@ -168,8 +174,8 @@ bga_move --send 812345678 actContinueChoice continue=false      # only after the
 | Pickomino | `RollDice` | `lastop` |
 | Pickomino | `getadie` | `die`, `lastop` |
 | Pickomino | `getatile` | `from`, `pid`, `lastop` |
-| Downforce | `placeAuction` / `passAuction` | `card` / — |
-| Downforce | `placeSpeedCard` | `card_id` |
+| Downforce | `placeAuction` / `passAuction` | `card` (the card's `type_arg`) / — |
+| Downforce | `placeSpeedCard` | `card_id` (the card's `type_arg`) |
 | Downforce | `moveCar` | `color`, `destination`, optional `use_best` (`true`/`false`) |
 | Downforce | `declineMovement` | — |
 | Downforce | `keepPower` | `power` |
