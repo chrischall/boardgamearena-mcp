@@ -11,6 +11,7 @@ import { phpAssoc, type BgaClient } from '../client.js';
 import { codeFilesOf, codeVersionOf, findActionCalls, findDynamicCalls, type ActionCall } from '../game-code.js';
 import { gameRefOf, getGamedatas, getTableRecord, stateName } from '../tables.js';
 import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
+import { actionSpec, gameModule } from '../games/modules.js';
 import { bgaMeta } from './hints.js';
 import { readAnnotations, tableIdArg } from './common.js';
 import { asRec, str } from './moves.js';
@@ -112,8 +113,11 @@ export function registerGameActionsTool(server: McpServer, client: BgaClient): v
       const ctx = context ?? (all_states ? 150 : 250);
       const actions = names.map((name) => {
         const calls: ActionCall[] = findActionCalls(code.text, name, ctx);
+        const spec = actionSpec(ref.game, name);
         return {
           name,
+          // What a live game showed this action takes: trust it over the code's suggestion.
+          ...(spec ? { known: { args: spec.args, verified: spec.verified, typed_tool: spec.tool } } : {}),
           states: statesOf(name),
           ...(action ? { in_current_state: currentActions.includes(name) } : {}),
           found: calls.length > 0,
@@ -121,7 +125,8 @@ export function registerGameActionsTool(server: McpServer, client: BgaClient): v
         };
       });
       // An action never called with its own argument object may be sent under a variable name.
-      const unclear = actions.some((a) => !a.calls.some((c) => c.args.length > 0));
+      const unclear = actions.some((a) => !('known' in a) && !a.calls.some((c) => c.args.length > 0));
+      const mod = gameModule(ref.game);
       const dynamic = unclear ? findDynamicCalls(code.text, ctx, 5) : [];
       return bgaResult({
         table_id: ref.tableId,
@@ -131,6 +136,7 @@ export function registerGameActionsTool(server: McpServer, client: BgaClient): v
         state: { name: stateName(gd) ?? 'unknown', possibleactions: currentActions },
         actions,
         ...(dynamic.length > 0 ? { dynamic_calls: dynamic } : {}),
+        ...(mod ? { game_notes: mod.notes } : {}),
         how_to_send: HOW_TO_SEND,
       });
     },

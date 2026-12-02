@@ -8,8 +8,10 @@
 // typed per-game tools are thin wrappers over the same modules and the same
 // send path as bga_perform_action.
 
-import type { QueryValue } from '../client.js';
-import { latestOp } from './pickomino-state.js';
+import { phpAssoc, type QueryValue } from '../client.js';
+import { normalizeBoard } from './cantstop.js';
+import { latestOp, pickominoPosition } from './pickomino-state.js';
+import { sechsnimmtPosition } from './sechsnimmt.js';
 
 type Rec = Record<string, unknown>;
 
@@ -32,6 +34,8 @@ export interface GameModule {
   actions: ActionSpec[];
   /** Facts about the game's data a player of it needs (field meanings, ids versus numbers). */
   notes: string[];
+  /** The position decoded from gamedatas, for the seat it was read as (`actor`). */
+  position?: (gd: Rec, actor: string | undefined) => unknown;
   /** Arguments the game needs that the tool can fill in from the table (given ones win). */
   fillArgs?: (gd: Rec, action: string, args: Record<string, QueryValue>) => Record<string, QueryValue>;
 }
@@ -61,8 +65,9 @@ const CANTSTOP: GameModule = {
   ],
   notes: [
     'Column heights count DOWN: steps climbed = column length − height; height 0 means the column is won.',
-    'bga_cantstop_advise decodes the board and ranks the choices (exact bust odds).',
+    'bga_cantstop_advise ranks the choices (exact bust odds); bga_play_recommended plays its pick.',
   ],
+  position: (gd, actor) => normalizeBoard(gd, actor),
 };
 
 const PICKOMINO: GameModule = {
@@ -92,6 +97,7 @@ const PICKOMINO: GameModule = {
     'There is no board in gamedatas, only an operation log (op) the client replays; the position is rebuilt from it.',
     'A bust ends the turn on the server (state FAILED): failedAttempt was never needed in a live game.',
   ],
+  position: (gd) => pickominoPosition(gd),
   fillArgs: (gd, _action, args) => {
     if (args.lastop !== undefined) return args;
     const op = latestOp(gd);
@@ -122,6 +128,16 @@ const DOWNFORCE: GameModule = {
   notes: [
     'Speed cards are named by type_arg, not card id: hand is {<card id>: {id, type_arg}}, speed_cards is keyed by type_arg ([[spaces, colour], …]). The card id is refused ("not in your hand").',
   ],
+  // The viewer's speed cards by the name the actions take (type_arg), with what each moves.
+  position: (gd) => {
+    const cards = phpAssoc(gd.speed_cards);
+    return {
+      hand: Object.values(phpAssoc(gd.hand)).map((c) => {
+        const type = String((c as Rec).type_arg);
+        return { type_arg: type, card_id: String((c as Rec).id), moves: cards[type] };
+      }),
+    };
+  },
 };
 
 const SECHSNIMMT: GameModule = {
@@ -143,6 +159,7 @@ const SECHSNIMMT: GameModule = {
     'Hands are private: a hot-seat seat\'s hand is only in the table read as that seat.',
     'professional > 1 is the variant where a card may go on either end of a row (not modelled by the advisor).',
   ],
+  position: (gd) => sechsnimmtPosition(gd),
 };
 
 export const GAME_MODULES: Record<string, GameModule> = {
@@ -153,6 +170,9 @@ export const GAME_MODULES: Record<string, GameModule> = {
 };
 
 export const gameModule = (game: string): GameModule | undefined => GAME_MODULES[game];
+
+/** The typed tools of a game, in the order its actions are listed. */
+export const typedTools = (m: GameModule): string[] => [...new Set(m.actions.map((a) => a.tool))];
 
 export const actionSpec = (game: string, action: string): ActionSpec | undefined =>
   GAME_MODULES[game]?.actions.find((a) => a.name === action);

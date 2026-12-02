@@ -13,6 +13,7 @@ import { z } from 'zod';
 import type { BgaClient, QueryValue } from '../client.js';
 import { phpAssoc } from '../client.js';
 import { RANKED_WARNING } from '../view.js';
+import { actionSpec, gameModule } from '../games/modules.js';
 import { bgaMeta } from './hints.js';
 import { tableIdArg } from './common.js';
 import { FRAMEWORK_DERIVED, GATE, asRec, gatedMove, moveAnnotations, readGameTable, stateNote, str } from './moves.js';
@@ -69,7 +70,21 @@ export function registerPerformActionTool(server: McpServer, client: BgaClient):
         throw new McpToolError(`The tool adds ${reserved.join(', ')} itself; leave ${reserved.length === 1 ? 'it' : 'them'} out of args.`, {});
       }
       const p = await readGameTable(client, table_id);
-      const gameArgs = args as Record<string, QueryValue>;
+      // At a game this MCP knows, its module says what the action takes and fills in what the table holds.
+      const mod = gameModule(p.ref.game);
+      const spec = actionSpec(p.ref.game, action);
+      const given = args as Record<string, QueryValue>;
+      const gameArgs = mod?.fillArgs ? mod.fillArgs(p.gd, action, given) : given;
+      if (spec) {
+        const missing = Object.entries(spec.args)
+          .filter(([k, meaning]) => gameArgs[k] === undefined && !/^optional/i.test(meaning))
+          .map(([k, meaning]) => `${k} (${meaning})`);
+        if (missing.length > 0) {
+          throw new McpToolError(`${mod!.label}'s ${action} needs ${missing.join(', ')}.`, {
+            hint: `Or use ${spec.tool}, which works the arguments out for you.`,
+          });
+        }
+      }
       return gatedMove(client, ctx, {
         tool: 'bga_perform_action',
         gameLabel: p.ref.game,
@@ -77,7 +92,13 @@ export function registerPerformActionTool(server: McpServer, client: BgaClient):
         summary: `Send ${action} at ${p.ref.game} table ${p.ref.tableId}`,
         plan: p,
         gameArgs,
-        preview: { game_action: action, args, listed_in_possibleactions: listedInState(p.gd, action), ...stateNote(p) },
+        preview: {
+          game_action: action,
+          args: gameArgs,
+          listed_in_possibleactions: listedInState(p.gd, action),
+          ...(spec ? { known_action: { args: spec.args, verified: spec.verified, typed_tool: spec.tool } } : {}),
+          ...stateNote(p),
+        },
         args: { table_id, action, args },
         confirmToken,
         next: 'Read the new position with bga_get_game_state.',

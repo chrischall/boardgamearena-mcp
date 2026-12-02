@@ -74,3 +74,29 @@ describe('bga_get_game_state where several act at once', () => {
     expect(s.state.prompt).toBe('You must select the gear and card(s) to play');
   });
 });
+
+describe('bga_get_game_state at a game this MCP knows', () => {
+  it('adds the decoded position, the game\'s notes and its typed tools (6 nimmt!)', async () => {
+    const gd6 = {
+      ...frameworkGamedatas({ stateId: 3, stateName: 'cardSelect', type: 'multipleactiveplayer', possibleactions: ['actCardSelect'] }),
+      table: { 1: [{ id: '5', type_arg: '12', location_arg: '1' }], 2: [], 3: [], 4: [] },
+      hand: { 9: { id: '9', type_arg: '37' } },
+    };
+    h = await harnessFor({
+      [TABLE_PATH]: ok(tableRecord({ game_name: 'sechsnimmt', game_id: '1008' })),
+      '/1/sechsnimmt/sechsnimmt/gamedatas.html': ok({ data: gd6 }),
+    });
+    const s = parseToolResult<{ game_view: { position: { rows: number[][]; hand: unknown[] }; notes: string[]; typed_tools: string[] } }>(
+      await h.harness.callTool('bga_get_game_state', { table_id: TABLE_ID }),
+    );
+    expect(s.game_view.position.rows[0]).toEqual([12]);
+    expect(s.game_view.position.hand).toEqual([{ card: 37, id: '9' }]);
+    expect(s.game_view.notes.length).toBeGreaterThan(0);
+    expect(s.game_view.typed_tools).toContain('bga_sechsnimmt_play_card');
+  });
+
+  it('a game with no module has no game_view', async () => {
+    const s = await read(gdWith([USER_ID], 'mine'));
+    expect((s as unknown as Record<string, unknown>).game_view).toBeUndefined();
+  });
+});

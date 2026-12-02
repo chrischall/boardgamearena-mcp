@@ -19,6 +19,7 @@ import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta, LOOKUP } from './hints.js';
 import { readAnnotations, tableIdArg } from './common.js';
 import { activeHotseat } from './moves.js';
+import { gameModule, typedTools } from '../games/modules.js';
 
 type Rec = Record<string, unknown>;
 
@@ -175,7 +176,18 @@ export function registerTableTools(server: McpServer, client: BgaClient): void {
           ...(seat !== undefined ? { viewing_as: { player_id: seat, hotseat: true } } : {}),
         });
       }
-      return bgaResult(summarizeState(gd, rec, me, seat));
+      // At a game this MCP knows, add the decoded position (as the seat read), its notes and its typed tools.
+      const mod = gameModule(ref.game);
+      const gameView = mod
+        ? {
+            game_view: {
+              ...(mod.position ? { position: mod.position(gd, seat ?? me) } : {}),
+              notes: mod.notes,
+              typed_tools: typedTools(mod),
+            },
+          }
+        : {};
+      return bgaResult({ ...summarizeState(gd, rec, me, seat), ...gameView });
     },
   );
 

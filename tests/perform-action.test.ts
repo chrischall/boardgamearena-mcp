@@ -85,3 +85,45 @@ describe('bga_perform_action', () => {
     expect(tool.description).toMatch(/NOT yet live-verified/);
   });
 });
+
+describe('bga_perform_action at a game this MCP knows (src/games/modules.ts)', () => {
+  it('shows the action\'s known arguments and drops the caveat for a live-verified action', async () => {
+    h = await harnessFor(routes());
+    const first = parseToolResult<Preview>(
+      await h.harness.callTool('bga_perform_action', { table_id: TABLE_ID, action: 'actDiceChoice', args: { combo_id: 1, combo_side: 0 } }),
+    );
+    expect(first.preview.known_action).toMatchObject({ verified: true, typed_tool: 'bga_cantstop_choose_dice' });
+    expect(first.preview.caveat).toBeUndefined();
+  });
+
+  it('refuses an action of the game that is missing a known argument', async () => {
+    h = await harnessFor(routes());
+    const res = await h.harness.callTool('bga_perform_action', { table_id: TABLE_ID, action: 'actDiceChoice', args: { combo_id: 1 } });
+    expect(res.isError).toBe(true);
+    expect(JSON.stringify(res)).toMatch(/combo_side/);
+    expect(sent(h.transport)).toEqual([]);
+  });
+
+  it('an action the game module does not list is still sent, with the caveat', async () => {
+    h = await harnessFor(routes());
+    const first = parseToolResult<Preview>(
+      await h.harness.callTool('bga_perform_action', { table_id: TABLE_ID, action: 'someAction', args: {} }),
+    );
+    expect(first.preview.known_action).toBeUndefined();
+    expect(first.preview.caveat).toBeDefined();
+  });
+
+  it('fills in the arguments the game needs from the table (Pickomino lastop)', async () => {
+    const pgd = { ...frameworkGamedatas({ stateName: 'playerTurn', possibleactions: ['RollDice'] }), op: { 1: { op_id: '41' }, 2: { op_id: '42' } } };
+    h = await harnessFor({
+      [TABLE_PATH]: ok(tableRecord({ game_name: 'pickomino', game_id: '2437' })),
+      '/1/pickomino/pickomino/gamedatas.html': ok({ data: pgd }),
+      '/1/pickomino/pickomino/RollDice.html': ok(null),
+    });
+    const a = { table_id: TABLE_ID, action: 'RollDice', args: {} };
+    const first = parseToolResult<Preview>(await h.harness.callTool('bga_perform_action', a));
+    await h.harness.callTool('bga_perform_action', { ...a, confirmToken: first.confirmToken });
+    const call = h.transport.apiCalls.find((c) => c.path.includes('/RollDice.html'))!;
+    expect(new URLSearchParams(call.path.split('?')[1]).get('lastop')).toBe('42');
+  });
+});

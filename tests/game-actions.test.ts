@@ -139,3 +139,29 @@ describe('bga_game_actions', () => {
     expect(h!.transport.apiCalls.filter((c) => /\/act\w+\.html/.test(c.path))).toEqual([]);
   });
 });
+
+describe('bga_game_actions at a game this MCP knows', () => {
+  it('puts the known, live-verified arguments ahead of what the code suggests, with the game\'s notes', async () => {
+    const BASE6 = 'https://x.boardgamearena.net/data/themereleases/current/games/sechsnimmt/261007-1450/';
+    const gd6 = frameworkGamedatas({ stateId: 3, stateName: 'cardSelect', type: 'multipleactiveplayer', possibleactions: ['actCardSelect'] });
+    h = await harnessFor(
+      {
+        [TABLE_PATH]: ok(tableRecord({ game_name: 'sechsnimmt', game_id: '1008' })),
+        '/1/sechsnimmt/sechsnimmt/gamedatas.html': ok({ data: gd6 }),
+        '/1/sechsnimmt': { status: 200, body: `<html><script>g_gamethemeurl="${BASE6}";</script></html>` },
+      },
+      { [`${BASE6}sechsnimmt.js`]: 'pick(e){this.bgaPerformAction("actCardSelect",{card_id:e.id})}' },
+    );
+    const out = parseToolResult<Out & { game_notes: string[]; actions: Array<Action & { known?: Record<string, unknown> }> }>(
+      await h.harness.callTool('bga_game_actions', { table_id: TABLE_ID }),
+    );
+    expect(out.actions[0]!.known).toMatchObject({ verified: true, typed_tool: 'bga_sechsnimmt_play_card' });
+    expect(JSON.stringify(out.actions[0]!.known)).toMatch(/not its number/);
+    expect(out.game_notes.join(' ')).toMatch(/private/);
+  });
+
+  it('an unknown game has no known specs', async () => {
+    const { out } = await call();
+    expect(out!.actions.every((a) => !('known' in a))).toBe(true);
+  });
+});
