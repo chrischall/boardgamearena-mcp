@@ -24,6 +24,7 @@ import { loadPlugins } from './plugin-host/loader.js';
 import { activatePlugins } from './plugin-host/registry.js';
 import { registerPluginTools } from './plugin-host/tools.js';
 import { VERSION } from './version.js';
+import { SERVER_INSTRUCTIONS } from './instructions.js';
 
 // Running from a clone, a git-ignored .env in the repo root can hold BGA_USERNAME /
 // BGA_PASSWORD (real env vars win). Read it before any BGA_* setting is.
@@ -49,6 +50,7 @@ await client.start();
 await runMcp({
   name: 'boardgamearena-mcp',
   version: VERSION,
+  instructions: SERVER_INSTRUCTIONS,
   deps: client,
   // The core tools first, then the plugins' typed tools: a plugin tool that still clashes with
   // a name already registered is the one skipped (with a warning), never a core tool.

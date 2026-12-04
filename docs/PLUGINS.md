@@ -62,7 +62,7 @@ Each entry is `{ name, title, kind, description, input, handler, aliases?, untru
   A move must go through `kit.send` or `kit.playRecommended`.
 
 The framework enforces the ranked-play rule: every plugin tool's description gets
-`RANKED_WARNING` if it lacks it, and every move's the confirm-flow sentence.
+`RANKED_WARNING` (the short ranked tag) if it lacks it, and every move's the confirm-flow sentence.
 
 ## The SDK
 
@@ -72,7 +72,8 @@ dropped-in plugin receives it as `sdk`. Types: `GamePlugin`, `ActionSpec`, `Plug
 Values: `PLUGIN_API_VERSION`, `z`, `McpToolError`, `minifiedResult`, `bgaResult`,
 `confirmTokenParam`, `tableIdArg`, `phpAssoc`, `stateName`, `turnOf`, `isRanked`,
 `tableUrl`, `rankedNote`, `refuseIfNotMyTurn`, `stateNote`, `asRec`, `str`,
-`RANKED_WARNING`, `GATE`, `FRAMEWORK_DERIVED`, and the type-checking helpers
+`RANKED_WARNING` (short tag, for descriptions), `RANKED_RULE` (the full sentence, for a
+result's `warning`), `GATE`, `FRAMEWORK_DERIVED`, and the type-checking helpers
 `definePlugin` / `defineTool`.
 
 ## A minimal plugin

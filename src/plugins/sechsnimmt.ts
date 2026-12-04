@@ -16,6 +16,7 @@ import {
   FRAMEWORK_DERIVED,
   GATE,
   McpToolError,
+  RANKED_RULE,
   RANKED_WARNING,
   definePlugin,
   defineTool,
@@ -139,7 +140,7 @@ export default definePlugin({
       },
       handler: (input) => {
         try {
-          return minifiedResult({ ...adviseSechsnimmt(input), warning: RANKED_WARNING });
+          return minifiedResult({ ...adviseSechsnimmt(input), warning: RANKED_RULE });
         } catch (e) {
           if (e instanceof SechsnimmtInputError) throw new McpToolError(e.message, {});
           throw e;

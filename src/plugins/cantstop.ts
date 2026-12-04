@@ -5,6 +5,7 @@
 import {
   GATE,
   McpToolError,
+  RANKED_RULE,
   RANKED_WARNING,
   asRec,
   bgaResult,
@@ -146,7 +147,7 @@ export default definePlugin({
           table_id: String(table_id),
           ranked: ranked ?? 'unknown',
           ...(url ? { url } : {}),
-          warning: ranked === false ? RANKED_WARNING : `${rankedNote(ranked)} ${RANKED_WARNING}`,
+          warning: ranked === false ? RANKED_RULE : `${rankedNote(ranked)} ${RANKED_RULE}`,
           ...(actor !== me ? { seat: `hot-seat player ${actor} (played from your account, as BGA's hot-seat view does)` } : {}),
           ...advice,
         });

@@ -11,6 +11,7 @@ import { mkdtempSync, copyFileSync, existsSync, readdirSync, statSync, writeFile
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SERVER_INSTRUCTIONS } from '../src/instructions.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BUNDLE = join(ROOT, 'dist', 'bundle.js');
@@ -48,8 +49,8 @@ describe('server boot (bundled artifact, no node_modules)', () => {
     }
   }, 120_000);
 
-  /** Boot the bundle with `env`, run the handshake, and return the tool names and stderr. */
-  async function boot(env: Record<string, string>): Promise<{ tools: string[]; stderr: string }> {
+  /** Boot the bundle with `env`, run the handshake, and return the tool names, the initialize instructions and stderr. */
+  async function boot(env: Record<string, string>): Promise<{ tools: string[]; instructions?: string; stderr: string }> {
     const dir = mkdtempSync(join(tmpdir(), 'boardgamearena-mcp-boot-'));
     const bundleCopy = join(dir, 'bundle.js');
     copyFileSync(BUNDLE, bundleCopy);
@@ -62,6 +63,7 @@ describe('server boot (bundled artifact, no node_modules)', () => {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stderr = '';
+    let instructions: string | undefined;
     child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
 
     const tools = await new Promise<string[]>((resolve, reject) => {
@@ -75,12 +77,13 @@ describe('server boot (bundled artifact, no node_modules)', () => {
         buf += chunk.toString();
         for (const line of buf.split('\n')) {
           if (!line.trim()) continue;
-          let msg: { id?: number; result?: { tools?: { name: string }[] } };
+          let msg: { id?: number; result?: { tools?: { name: string }[]; instructions?: string } };
           try {
             msg = JSON.parse(line);
           } catch {
             continue;
           }
+          if (msg.id === 1 && msg.result) instructions = msg.result.instructions;
           if (msg.id === 2 && msg.result?.tools) {
             clearTimeout(timer);
             child.kill();
@@ -100,12 +103,13 @@ describe('server boot (bundled artifact, no node_modules)', () => {
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
       child.stdin.write(rpc(2, 'tools/list', {}));
     });
-    return { tools, stderr };
+    return { tools, instructions, stderr };
   }
 
   it('without credentials: answers initialize + tools/list over the browser bridge', async () => {
-    const { tools, stderr } = await boot({});
+    const { tools, instructions, stderr } = await boot({});
     expect(tools).toContain('bga_healthcheck');
+    expect(instructions).toBe(SERVER_INSTRUCTIONS);
     expect(stderr).toContain('fetchproxy bridge');
   });
 
