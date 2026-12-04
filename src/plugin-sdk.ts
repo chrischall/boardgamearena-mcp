@@ -20,7 +20,7 @@ export { McpToolError, confirmTokenParam, minifiedResult } from '@chrischall/mcp
 export { z } from 'zod';
 export { phpAssoc } from './client.js';
 export { isRanked, stateName, tableUrl, turnOf } from './tables.js';
-export { RANKED_WARNING, bgaResult } from './view.js';
+export { RANKED_RULE, RANKED_WARNING, bgaResult } from './view.js';
 export { FRAMEWORK_DERIVED, GATE, asRec, rankedNote, refuseIfNotMyTurn, stateNote, str } from './tools/moves.js';
 export { tableIdArg } from './tools/common.js';
 export type { CallToolResult, MovePlan, QueryValue };

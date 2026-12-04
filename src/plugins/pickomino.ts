@@ -8,6 +8,7 @@
 import {
   GATE,
   McpToolError,
+  RANKED_RULE,
   RANKED_WARNING,
   definePlugin,
   defineTool,
@@ -180,7 +181,7 @@ export default definePlugin({
       },
       handler: (input) => {
         try {
-          return minifiedResult({ ...advisePickomino(input), warning: RANKED_WARNING });
+          return minifiedResult({ ...advisePickomino(input), warning: RANKED_RULE });
         } catch (e) {
           if (e instanceof PickominoInputError) throw new McpToolError(e.message, {});
           throw e;

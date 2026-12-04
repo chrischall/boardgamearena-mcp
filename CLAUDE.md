@@ -11,8 +11,12 @@ generic reads and a generic action tool.
 ## What is true only of this repo
 
 - **Ranked play (owner decision 2026-12-01).** BGA treats outside assistance in
-  ranked games as cheating. `RANKED_WARNING` (src/view.ts) must appear in the
-  description of every advisor, `bga_get_game_state` and every move tool.
+  ranked games as cheating. The full sentence (`RANKED_RULE`, src/view.ts) is sent
+  once in the server's MCP instructions (src/instructions.ts, with the turn loop) and in
+  advisor results' `warning`; descriptions carry the short tag `RANKED_WARNING`, which
+  must appear on every advisor, `bga_get_game_state`, every move tool and the other
+  tools that had the full sentence (pinned in `tests/instructions.test.ts`). Keep the
+  tag on the tools: mcp-host's aggregate connector drops server instructions.
   `tests/docs.test.ts` enforces this for any new tool, and the plugin framework
   (`pluginToolDescription`, src/plugin-host/tools.ts) appends it to any plugin
   tool that leaves it out (plus the confirm-flow sentence on a move). Every move preview carries
