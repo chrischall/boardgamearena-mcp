@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/chrischall/boardgamearena-mcp/compare/v0.3.0...v0.4.0) (2026-12-05)
+
+
+### Features
+
+* **server:** send the ranked-games warning and turn loop as MCP server instructions ([#52](https://github.com/chrischall/boardgamearena-mcp/issues/52)) ([0ec4268](https://github.com/chrischall/boardgamearena-mcp/commit/0ec426883356ab73810858a166748d1f61d1c1bf))
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#54](https://github.com/chrischall/boardgamearena-mcp/issues/54)) ([beb9047](https://github.com/chrischall/boardgamearena-mcp/commit/beb9047a641a6cd4cdacd9d9611e8ae279ab3040))
+
 ## [0.3.0](https://github.com/chrischall/boardgamearena-mcp/compare/v0.2.0...v0.3.0) (2026-12-02)
 
 
