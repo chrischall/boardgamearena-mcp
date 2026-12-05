@@ -21,6 +21,7 @@ import {
   McpToolError,
   WriteOutcomeUnknownError,
   describeTransportFailure,
+  fetchBounded,
   isTimeoutError,
   transportCauseCode,
   truncateErrorMessage,
@@ -112,9 +113,9 @@ const CODE_LIMIT = 8 * 1024 * 1024;
 export const WIKI_API = 'https://en.doc.boardgamearena.com/api.php';
 
 const defaultCodeFetch: CodeFetch = async (url) => {
-  const res = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: 'error' });
-  const body = res.ok ? await res.text() : '';
-  return { status: res.status, body };
+  // Bounded: the timer covers the body read and a page over CODE_LIMIT is refused while streaming.
+  const res = await fetchBounded(url, { redirect: 'error' }, { timeoutMs: 20_000, maxBytes: CODE_LIMIT, service: 'Board Game Arena' });
+  return { status: res.status, body: res.ok ? res.body : '' };
 };
 
 export interface BgaClientOptions {

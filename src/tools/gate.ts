@@ -10,7 +10,7 @@ import { actionSpec } from '../plugin-host/registry.js';
 import { isRanked, tableUrl } from '../tables.js';
 import { MOVE_CAVEAT, asRec, rankedNote, str, type MovePlan } from './moves.js';
 
-type Rec = Record<string, unknown>;
+import type { Rec } from '../records.js';
 
 export interface GatedMove {
   tool: string;

@@ -3,6 +3,8 @@
 // API serves them as wikitext; wikiToText makes that readable plain text
 // (markdown headings), without trying to render every construct.
 
+import { decodeHtmlEntities } from '@chrischall/mcp-utils/scrape';
+
 export interface WikiSection {
   title: string;
   level: number;
@@ -26,18 +28,17 @@ function flattenTemplates(s: string): string {
 // from one opener then never runs through the next, so a line of thousands of unclosed openers
 // stays linear instead of quadratic (the wiki is player-written).
 function inline(s: string): string {
-  return s
-    .replace(/\[\[(?:File|Image):[^[\]]*\]\]/gi, '')
-    .replace(/\[\[[^[\]|]*\|([^[\]]*)\]\]/g, '$1')
-    .replace(/\[\[([^[\]]*)\]\]/g, '$1')
-    .replace(/\[(?:https?:)?\/\/[^\s[\]]+ ([^[\]]*)\]/g, '$1')
-    .replace(/'{2,}/g, '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/?[a-z][^<>]*>/gi, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
+  return decodeHtmlEntities(
+    s
+      .replace(/\[\[(?:File|Image):[^[\]]*\]\]/gi, '')
+      .replace(/\[\[[^[\]|]*\|([^[\]]*)\]\]/g, '$1')
+      .replace(/\[\[([^[\]]*)\]\]/g, '$1')
+      .replace(/\[(?:https?:)?\/\/[^\s[\]]+ ([^[\]]*)\]/g, '$1')
+      .replace(/'{2,}/g, '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/?[a-z][^<>]*>/gi, '')
+      .replace(/&nbsp;/g, ' '),
+  );
 }
 
 /** A table line's cells: `| a || b` or `! a !! b`, dropping `attr="…" |` prefixes. */

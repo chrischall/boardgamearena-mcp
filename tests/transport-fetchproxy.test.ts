@@ -14,14 +14,15 @@ vi.mock('@chrischall/mcp-utils/fetchproxy', async (importOriginal) => {
   };
 });
 
-const { DEFAULT_PORT, FetchproxyTransport } = await import('../src/transport-fetchproxy.js');
+const { FetchproxyTransport } = await import('../src/transport-fetchproxy.js');
 
 describe('FetchproxyTransport', () => {
-  it('pairs for boardgamearena.com only, fetch capability only, on the shared fleet port', () => {
+  it('pairs for boardgamearena.com only, fetch capability only, leaving the port to fetchproxy when unset', () => {
     new FetchproxyTransport({ version: '0.0.0' });
-    expect(DEFAULT_PORT).toBe(37_149);
+    // No port of ours: @fetchproxy/server applies FETCHPROXY_WS_PORT ?? 37149 itself, so a literal
+    // 37149 here would silently defeat FETCHPROXY_WS_PORT.
+    expect(made.opts).not.toHaveProperty('port');
     expect(made.opts).toMatchObject({
-      port: 37_149,
       serverName: 'boardgamearena-mcp',
       version: '0.0.0',
       domains: ['boardgamearena.com'],

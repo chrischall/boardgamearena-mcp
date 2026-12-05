@@ -14,11 +14,13 @@
 // later call answers the same error until the server restarts with new
 // credentials. A lockout is held until its end time without another attempt.
 //
-// Cookies are kept in memory only, keyed by name and sent to every
-// boardgamearena.com host. The apex redirects to a language host
+// Cookies are kept in memory only, keyed by name (mcp-utils mergeSetCookies) and
+// sent to every boardgamearena.com host. Every hop is one fetchBounded call: its
+// timer covers the body read, a tool call's cancellation aborts it, and an answer
+// over the body cap is refused rather than buffered whole. The apex redirects to a language host
 // (en.boardgamearena.com); the first redirect pins that host for the session.
 
-import { McpToolError, truncateErrorMessage } from '@chrischall/mcp-utils';
+import { McpToolError, fetchBounded, mergeSetCookies, truncateErrorMessage } from '@chrischall/mcp-utils';
 import { BgaApiError, extractRequestToken, extractUserId } from './client.js';
 import type { BgaTransport, FetchInit, FetchResult } from './transport.js';
 
@@ -29,6 +31,8 @@ export const LOGIN_PATH = '/account/auth/loginUserWithPassword.html';
 
 const MAX_REDIRECTS = 5;
 const DEFAULT_TIMEOUT_MS = 30_000;
+/** The largest answer read (a game's gamedatas are the biggest, at a few MB). */
+const DEFAULT_MAX_BODY_BYTES = 32 * 1024 * 1024;
 /** BGA's "request token" refusal: refresh the token and retry once. */
 const CSRF_CODE = 806;
 
@@ -45,6 +49,8 @@ export interface DirectTransportOptions {
   /** The network (global fetch by default; tests pass a script). */
   fetchFn?: HttpFetch;
   timeoutMs?: number;
+  /** The largest response body read; a bigger one is a ResponseTooLargeError. */
+  maxBodyBytes?: number;
   now?: () => number;
 }
 
@@ -68,6 +74,7 @@ export class DirectTransport implements BgaTransport {
   private readonly creds: DirectCredentials;
   private readonly fetchFn: HttpFetch;
   private readonly timeoutMs: number;
+  private readonly maxBodyBytes: number;
   private readonly now: () => number;
   private readonly userAgent: string;
   private readonly jar = new Map<string, string>();
@@ -81,6 +88,7 @@ export class DirectTransport implements BgaTransport {
     this.creds = opts.credentials;
     this.fetchFn = opts.fetchFn ?? ((url, init) => fetch(url, init));
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.maxBodyBytes = opts.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
     this.now = opts.now ?? Date.now;
     this.userAgent = `boardgamearena-mcp/${opts.version}`;
   }
@@ -206,14 +214,22 @@ export class DirectTransport implements BgaTransport {
     for (let hop = 0; ; hop++) {
       if (!allowedHost(url)) throw new BgaApiError(`Board Game Arena redirected off its site, to ${url.origin}; not followed.`);
       const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
-      const res = await this.fetchFn(url.toString(), {
-        method,
-        headers: { 'User-Agent': this.userAgent, ...headers, ...(cookie ? { Cookie: cookie } : {}) },
-        ...(body !== undefined && method === 'POST' ? { body } : {}),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
-      this.keepCookies(res.headers);
+      const res = await fetchBounded(
+        url.toString(),
+        {
+          method,
+          headers: { 'User-Agent': this.userAgent, ...headers, ...(cookie ? { Cookie: cookie } : {}) },
+          ...(body !== undefined && method === 'POST' ? { body } : {}),
+          redirect: 'manual',
+        },
+        {
+          timeoutMs: this.timeoutMs,
+          maxBytes: this.maxBodyBytes,
+          service: 'Board Game Arena',
+          fetchImpl: ((u: string | URL | Request, init?: RequestInit) => this.fetchFn(String(u), init ?? {})) as typeof fetch,
+        },
+      );
+      mergeSetCookies(this.jar, res.headers);
       const location = res.headers.get('location');
       if (res.status >= 300 && res.status < 400 && location) {
         if (hop >= MAX_REDIRECTS) throw new BgaApiError(`Board Game Arena redirected more than ${MAX_REDIRECTS} times.`);
@@ -225,27 +241,10 @@ export class DirectTransport implements BgaTransport {
           method = 'GET';
           body = undefined;
         }
-        await res.body?.cancel();
         url = next;
         continue;
       }
-      return { status: res.status, body: await res.text(), url: url.toString() };
-    }
-  }
-
-  private keepCookies(h: Headers): void {
-    for (const line of h.getSetCookie()) {
-      const [pair, ...attrs] = line.split(';');
-      const eq = pair!.indexOf('=');
-      if (eq <= 0) continue;
-      const name = pair!.slice(0, eq).trim();
-      const value = pair!.slice(eq + 1).trim();
-      const gone =
-        value === '' ||
-        value === 'deleted' ||
-        attrs.some((a) => /^\s*max-age\s*=\s*(-?\d+)/i.test(a) && Number(/=\s*(-?\d+)/.exec(a)![1]) <= 0);
-      if (gone) this.jar.delete(name);
-      else this.jar.set(name, value);
+      return { status: res.status, body: res.body, url: url.toString() };
     }
   }
 }

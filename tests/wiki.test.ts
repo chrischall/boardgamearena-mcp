@@ -21,6 +21,10 @@ describe('wikiToText', () => {
     expect(text).toBe('Bold and italic under  the rules Plain a link  x\ny');
   });
 
+  it('decodes character references once: numeric and named, a double-escaped one keeps one level', () => {
+    expect(wikiToText('Tom&#39;s &quot;car&quot; &lt;b&gt; &amp;lt;').text).toBe('Tom\'s "car" <b> &lt;');
+  });
+
   it('a template becomes its last plain parameter (nested too)', () => {
     expect(wikiToText("3 x {{card|color=steelblue|'''4'''}}").text).toBe('3 x 4');
     expect(wikiToText('{{outer|{{inner|5}}}} {{icon|size=2}}').text).toBe('5');

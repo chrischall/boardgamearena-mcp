@@ -16,8 +16,7 @@
 import { CONFIRM_FLOW_SENTENCE, CONFIRM_INJECTION_RULE, McpToolError, toolAnnotations } from '@chrischall/mcp-utils';
 import { BgaApiError, phpAssoc, type BgaClient } from '../client.js';
 import { gameRefOf, getGamedatas, getTableRecord, stateName, turnOf, type GameRef, type TurnInfo } from '../tables.js';
-
-type Rec = Record<string, unknown>;
+import type { Rec } from '../records.js';
 
 export { asRec, str } from '../records.js';
 import { asRec, str } from '../records.js';

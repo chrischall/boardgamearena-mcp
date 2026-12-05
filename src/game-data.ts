@@ -3,7 +3,7 @@
 // path into it, and a text search of the game's client code (to learn what a field
 // means from how the game's own code uses it).
 
-type Rec = Record<string, unknown>;
+import type { Rec } from './records.js';
 
 const MAX_STR = 80;
 const SAMPLE_KEYS = 10;

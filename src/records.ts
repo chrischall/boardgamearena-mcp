@@ -1,10 +1,12 @@
 // Shared readers for BGA's loosely typed JSON (table records, gamedatas, account answers).
-// PHP sends an empty map as `[]` and numbers as strings, so every reader is forgiving.
+// PHP sends an empty map as `[]` and numbers as strings, so every reader is forgiving: `str` and
+// `int` read numbers sent as strings (and back), which mcp-utils' stricter asString/asNumber do not.
+import { asRecord, type JsonRecord } from '@chrischall/mcp-utils';
 
-export type Rec = Record<string, unknown>;
+export type Rec = JsonRecord;
 
 /** An object as is; anything else (a list, a scalar, null) as `{}`. */
-export const asRec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : {});
+export const asRec = (v: unknown): Rec => asRecord(v) ?? {};
 
 /** A string, or a finite number as its string; anything else undefined. */
 export const str = (v: unknown): string | undefined =>

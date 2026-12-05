@@ -15,6 +15,7 @@ import type { z } from 'zod';
 import type { BgaClient, QueryValue } from './client.js';
 import type { gatedMove } from './tools/gate.js';
 import type { MovePlan } from './tools/moves.js';
+import type { Rec } from './records.js';
 
 export { McpToolError, confirmTokenParam, minifiedResult } from '@chrischall/mcp-utils';
 export { z } from 'zod';
@@ -30,8 +31,6 @@ export type ToolResult = Awaited<ReturnType<typeof gatedMove>>;
 
 /** The plugin interface version this server speaks. */
 export const PLUGIN_API_VERSION = 1;
-
-type Rec = Record<string, unknown>;
 
 /** One game action, as the game's own BGA client sends it. */
 export interface ActionSpec {

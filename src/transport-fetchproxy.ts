@@ -12,14 +12,15 @@ import {
 } from '@chrischall/mcp-utils/fetchproxy';
 import type { BridgeTransport, BridgeProbeResult, BridgeStatus, FetchInit, FetchResult } from './transport.js';
 
-/** The fleet's shared fetchproxy concentrator port (ContextMint Bridge dials it). */
-export const DEFAULT_PORT = 37_149;
-
 /** The one domain the pairing covers. Keep it unchanged: a different set re-prompts every paired user. */
 export const BGA_DOMAIN = 'boardgamearena.com';
 
 export interface FetchproxyTransportOptions {
-  port?: number;
+  /**
+   * The concentrator port (BGA_WS_PORT). Unset leaves it to @fetchproxy/server, which applies
+   * FETCHPROXY_WS_PORT, then the fleet's shared 37149 (FETCHPROXY_DEFAULT_PORT).
+   */
+  port?: number | undefined;
   version: string;
   /** Per-request timeout in ms. Omit for the server's default. */
   fetchTimeoutMs?: number;
@@ -31,7 +32,7 @@ export class FetchproxyTransport implements BridgeTransport {
 
   constructor(opts: FetchproxyTransportOptions) {
     this.inner = createFetchproxyTransport<FetchproxyVerbTransport>({
-      port: opts.port ?? DEFAULT_PORT,
+      ...(opts.port !== undefined ? { port: opts.port } : {}),
       serverName: 'boardgamearena-mcp',
       version: opts.version,
       logListening: true,

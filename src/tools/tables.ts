@@ -1,8 +1,7 @@
-import { mapWithConcurrency, resolveView, viewParam } from '@chrischall/mcp-utils';
+import { briefLine, briefResult, mapWithConcurrency, resolveView, viewParam } from '@chrischall/mcp-utils';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { BgaClient } from '../client.js';
-import { briefLine } from '../brief.js';
 import {
   gameRefOf,
   getGamedatas,
@@ -14,13 +13,13 @@ import {
   summarizeState,
   turnOf,
 } from '../tables.js';
-import { RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
+import { BGA_WHO_WROTE, RANKED_WARNING, bgaResult, untrustedDescription } from '../view.js';
 import { bgaMeta, LOOKUP } from './hints.js';
 import { readAnnotations, tableIdArg } from './common.js';
 import { activeHotseat, classifyTurn, type SeatTurn } from './moves.js';
 import { gameModule, typedTools } from '../plugin-host/registry.js';
 
-type Rec = Record<string, unknown>;
+import type { Rec } from '../records.js';
 
 /** Whose turn is read from gamedatas for at most this many tables per call. */
 export const MAX_TURN_CHECKS = 10;
@@ -128,10 +127,12 @@ export function registerTableTools(server: McpServer, client: BgaClient): void {
         const lines = ordered.map(({ t, turn }) => {
           const p = projectTable(t, me);
           const tag = p.ranked === true ? ' (ranked)' : p.ranked === false ? ' (unranked)' : '';
-          return briefLine(`${String(p.game ?? 'game')} table ${String(p.id)}${tag}`, undefined, briefStatus(turn));
+          return briefLine({ title: `${String(p.game ?? 'game')} table ${String(p.id)}${tag}`, status: briefStatus(turn) });
         });
-        if (openError !== undefined) lines.push('-- your open tables could not be read: only tables in play are listed');
-        return bgaResult(lines.length ? lines : ['-- none']);
+        return briefResult(lines, {
+          whoWrote: BGA_WHO_WROTE,
+          ...(openError !== undefined ? { errors: ['your open tables could not be read: only tables in play are listed'] } : {}),
+        });
       }
       const full = view === 'full';
       const out = rows.map(({ t, turn }) => ({ ...(full ? t : projectTable(t, me)), ...turn }));
