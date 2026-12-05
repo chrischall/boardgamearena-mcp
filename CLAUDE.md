@@ -189,12 +189,20 @@ generic reads and a generic action tool.
   route to a game with no advisor; state args alone do not carry the board.
 - Wire reference: `docs/BGA-API.md`. For shell access without the server, use
   `skills/boardgamearena-fpx/` (`scripts/bga.sh`, profile `bga`).
+- **Skills.** The `<!-- fleet:* -->` sections of `skills/boardgamearena-mcp/SKILL.md` are
+  generated from manifest.json, mint.yaml and the served `_meta.mint`: after a build run
+  `npx mcp-utils-skill-sections --write` (`npm run skills:check` verifies); write only
+  below the closing markers. `skills/boardgamearena-fpx/references/SETUP.md` is an
+  unedited copy of `@fetchproxy/cli`'s `skill-reference/SETUP.md` (tests/fpx-skill.test.ts
+  pins it): after bumping the CLI, copy it again.
 
 ## Commands
 
-`npm run build` (gen:plugins + tsc --noEmit + esbuild bundle) · `npm test` (typecheck + vitest)
-· `npm run typecheck` · `npm run gen:plugins` ·
+`npm run build` (gen:plugins + tsc --noEmit + `mcp-utils-bundle`) · `npm test` (typecheck of
+src + tests, then vitest) · `npm run typecheck` · `npm run gen:plugins` · `npm run skills:check` ·
 `node ~/git/mcp-utils/scripts/audit-annotations.mjs dist/bundle.js --strict`
 (the entry file comes FIRST).
 
 Logging goes to stderr only; stdout is the JSON-RPC channel.
+
+Rules shared by every fleet repo (releases, versioned files, server.json limits, packaging): `chrischall/workflows` `docs/fleet-conventions.md`.

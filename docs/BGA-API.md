@@ -40,7 +40,7 @@ Two transports, chosen at startup (`src/transport-select.ts`):
 - **Bridge (fallback)**, `src/transport-fetchproxy.ts`. Every request goes through the
   fetchproxy bridge (ContextMint Bridge) and runs as a same-origin fetch in the user's
   signed-in tab. The pairing domain is `boardgamearena.com` only, and no cookie scopes
-  are needed. The port comes from `BGA_WS_PORT` (default 37149).
+  are needed. The port comes from `BGA_WS_PORT`; unset, fetchproxy uses `FETCHPROXY_WS_PORT`, else 37149.
 
 In both modes the game's public client code (`x.boardgamearena.net`) and the wiki
 (`en.doc.boardgamearena.com`) are fetched directly by the process.

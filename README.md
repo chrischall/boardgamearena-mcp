@@ -66,7 +66,7 @@ broken, if any: the bridge, the extension pairing, or your BGA sign-in.
 |---|---|---|
 | `BGA_USERNAME` | no | Your BGA username (or email). With `BGA_PASSWORD`, the server signs in directly. |
 | `BGA_PASSWORD` | no | Your BGA password. Leave both unset to use the browser bridge. |
-| `BGA_WS_PORT` | no | Bridge mode: override the fetchproxy WebSocket port (default 37149). |
+| `BGA_WS_PORT` | no | Bridge mode: override the fetchproxy WebSocket port (unset: `FETCHPROXY_WS_PORT`, else 37149). |
 | `BGA_PLUGINS_DIR` | no | Directory of extra game plugins (`.js` / `.mjs`) to load at startup (default `~/.boardgamearena-mcp/plugins`). See [Game plugins](#game-plugins). |
 
 Nothing else needs configuring. A rejected password or a signed-out browser shows up on
