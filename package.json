@@ -35,13 +35,13 @@
   ],
   "scripts": {
     "build": "npm run gen:plugins && tsc --noEmit && npm run bundle",
-    "bundle": "node scripts/gen-plugins.mjs && node scripts/bundle.mjs",
+    "bundle": "node scripts/gen-plugins.mjs && mcp-utils-bundle",
     "gen:plugins": "node scripts/gen-plugins.mjs",
     "dev": "node dist/bundle.js",
     "test": "npm run typecheck && vitest run",
     "test:watch": "vitest",
     "test:coverage": "npm run typecheck && vitest run --coverage",
-    "typecheck": "npm run gen:plugins && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
+    "typecheck": "npm run gen:plugins && tsc -p tsconfig.test.json"
   },
   "dependencies": {
     "@chrischall/mcp-utils": "^3.13.0",

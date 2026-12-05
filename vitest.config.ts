@@ -1,9 +1,8 @@
-import { configDefaults, defineConfig } from 'vitest/config';
+import { defineFleetConfig } from '@chrischall/mcp-utils/test/vitest';
 
-export default defineConfig({
+// The fleet preset excludes .claude/** (session worktrees hold another branch's tests).
+export default defineFleetConfig({
   test: {
-    // Session worktrees live under .claude/worktrees/: their tests are another branch's, not this one's.
-    exclude: [...configDefaults.exclude, '.claude/**'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],
