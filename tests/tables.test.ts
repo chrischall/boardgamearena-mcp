@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { isRanked, renderLog, stateName } from '../src/tables.js';
+import { isRanked, projectMove, renderLog, stateName } from '../src/tables.js';
 import { USER_ID, harnessFor, ok, payload } from './helpers.js';
 import { OPPONENT_ID, TABLE_ID, cantstopGamedatas, cantstopHistory, tableRecord } from './fixtures.js';
 
@@ -300,6 +300,21 @@ describe('bga_list_tables include_open (tables not yet started)', () => {
     expect(p.tables.map((t) => t.id)).toEqual([String(TABLE_ID)]);
     expect(p.open_note).toMatch(/open tables/);
   });
+
+  it('brief view: a failed open-table read is an "-- error:" note after the tables in play, in the BGA envelope', async () => {
+    const routes = {
+      [LIST_PATH]: byStatus(list({ [String(TABLE_ID)]: tableRecord({ unranked: '0' }) }), { status: '0', error: 'Timeout' }),
+      [GAMEDATAS]: ok({ data: cantstopGamedatas }),
+    };
+    const { result } = await call(routes, 'bga_list_tables', { include_open: true, view: 'brief' });
+    const p = body(result) as { data: string[]; note: string; untrusted_content: boolean };
+    expect(p.data).toEqual([
+      `cantstop table ${TABLE_ID} (ranked) — no date — your turn`,
+      '-- error: your open tables could not be read: only tables in play are listed',
+    ]);
+    expect(p.untrusted_content).toBe(true);
+    expect(p.note).toMatch(/^Player names, table details and game-log text below come from Board Game Arena/);
+  });
 });
 
 describe('bga_get_table', () => {
@@ -475,5 +490,16 @@ describe('bga_get_history', () => {
     const { result } = await call(routes, 'bga_get_history', { table_id: TABLE_ID, view: 'full' });
     const p = body(result) as { moves: unknown[] };
     expect(p.moves).toEqual(cantstopHistory.data.data);
+  });
+});
+
+describe('projectMove log text', () => {
+  it('drops tags without spacing and decodes numeric and named references', () => {
+    const m = projectMove({
+      move_id: '7',
+      time: '0',
+      data: [{ type: 'note', log: '${player_name}&#39;s turn: &quot;go&quot; &amp;lt;', args: { player_name: '<span style="x">Bob</span>' } }],
+    });
+    expect(m.events).toEqual([{ type: 'note', text: 'Bob\'s turn: "go" &lt;' }]);
   });
 });

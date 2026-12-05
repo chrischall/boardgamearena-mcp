@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { parseToolResult } from '@chrischall/mcp-utils/test';
+import { confirmPreview, type ConfirmPreview } from '@chrischall/mcp-utils/test';
 import { harnessFor, ok } from './helpers.js';
 import { OPPONENT_ID, TABLE_ID, frameworkGamedatas, tableRecord } from './fixtures.js';
 
@@ -47,8 +47,7 @@ const sentMoves = (t: { apiCalls: Array<{ path: string }> }) =>
 /** Preview, confirm, and return the one request sent: [action, query]. */
 async function play(tool: string, args: Record<string, unknown>, gd?: unknown, rec?: Record<string, unknown>) {
   h = await harnessFor(routes(gd, rec));
-  const first = parseToolResult<Preview>(await h.harness.callTool(tool, args));
-  expect(first.status, JSON.stringify(first)).toBe('confirmation-required');
+  const first = (await confirmPreview(h.harness, tool, args)) as ConfirmPreview & Preview;
   expect(sentMoves(h.transport)).toEqual([]);
   const res = await h.harness.callTool(tool, { ...args, confirmToken: first.confirmToken });
   expect(res.isError, JSON.stringify(res)).toBeFalsy();

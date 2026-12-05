@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { parseToolResult } from '@chrischall/mcp-utils/test';
+import { confirmPreview, parseToolResult, type ConfirmPreview } from '@chrischall/mcp-utils/test';
 import { USER_ID, harnessFor, makeClient, ok, payload } from './helpers.js';
 import { OPPONENT_ID, TABLE_ID, cantstopGamedatas, cantstopHistory, tableRecord } from './fixtures.js';
 import { adviseCantStop } from '../src/games/cantstop.js';
@@ -46,8 +46,7 @@ interface Preview {
 
 async function playBoth(gd: unknown, action: string) {
   h = await harnessFor(routes(gd, tableRecord(), { [ACT(action)]: ok(null) }));
-  const first = parseToolResult<Preview>(await h.harness.callTool('bga_cantstop_play_recommended', { table_id: TABLE_ID }));
-  expect(first.status).toBe('confirmation-required');
+  const first = (await confirmPreview(h.harness, 'bga_cantstop_play_recommended', { table_id: TABLE_ID })) as ConfirmPreview & Preview;
   expect(moves(h.transport)).toEqual([]);
   const res = await h.harness.callTool('bga_cantstop_play_recommended', {
     table_id: TABLE_ID,

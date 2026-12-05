@@ -42,7 +42,7 @@ import {
   unknownOutcomeReason,
   writeOrUnknown,
 } from '@chrischall/mcp-utils';
-import { extractJsonAfterMarker } from '@chrischall/mcp-utils/scrape';
+import { decodeHtmlEntities, extractJsonAfterMarker } from '@chrischall/mcp-utils/scrape';
 import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { phpAssoc, type BgaClient, type QueryValue } from '../client.js';
@@ -53,7 +53,7 @@ import { bgaMeta } from './hints.js';
 import { readAnnotations, tableIdArg } from './common.js';
 import { GATE, asRec, rankedNote, str } from './moves.js';
 
-type Rec = Record<string, unknown>;
+import type { Rec } from '../records.js';
 
 export const GAME_MODE_OPTION = '201';
 export const SPEED_OPTION = '200';
@@ -289,7 +289,7 @@ export function createMismatches(rec: Rec, want: { ranked: boolean; mode: 'realt
 
 const fill = (log: string, args: Rec) => log.replace(/\$\{(\w+)\}/g, (_, k: string) => str(args[k]) ?? k);
 const plain = (html: string) =>
-  html.replace(/<[^>]*>/g, '').replace(/&ge;/g, '≥').replace(/&le;/g, '≤').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  decodeHtmlEntities(html.replace(/<[^<>]*>/g, '').replace(/&ge;/g, '≥').replace(/&le;/g, '≤')).replace(/\s+/g, ' ').trim();
 
 /**
  * Who a table admits beyond its free seats, from the lobby record (live 2026-12-02): `level_filter`

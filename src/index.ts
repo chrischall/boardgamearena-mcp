@@ -6,16 +6,17 @@
 //   signs in to BGA itself on the first call and keeps the session cookies;
 // - bridge (the fallback, without them): every request rides the user's
 //   signed-in boardgamearena.com tab, relayed through the ContextMint Bridge
-//   browser extension over the shared fetchproxy concentrator port (default
-//   37149, override BGA_WS_PORT).
+//   browser extension over the shared fetchproxy concentrator port (BGA_WS_PORT,
+//   else FETCHPROXY_WS_PORT, else FETCHPROXY_DEFAULT_PORT 37149).
 //
 // Boot: build the transport + client once (outside runMcp — its factory runs
 // per served connection), start() it BEFORE stdio connects (the bridge loads
 // its identity), then serve. There is no required config: a failed sign-in or a
 // signed-out browser surfaces on the first call, not at boot.
 import { readPortEnv, runMcp } from '@chrischall/mcp-utils';
+import { FETCHPROXY_DEFAULT_PORT } from '@chrischall/mcp-utils/fetchproxy';
 import { BgaClient } from './client.js';
-import { DEFAULT_PORT, FetchproxyTransport } from './transport-fetchproxy.js';
+import { FetchproxyTransport } from './transport-fetchproxy.js';
 import { DirectTransport } from './transport-direct.js';
 import { readCredentials } from './transport-select.js';
 import { loadLocalEnv } from './local-env.js';
@@ -35,13 +36,15 @@ await loadLocalEnv(import.meta.url);
 activatePlugins(await loadPlugins());
 
 const credentials = readCredentials();
-const port = readPortEnv('BGA_WS_PORT', DEFAULT_PORT);
+// No fallback: unset lets @fetchproxy/server apply FETCHPROXY_WS_PORT, then its 37149 default.
+const port = readPortEnv('BGA_WS_PORT');
+const shownPort = port ?? readPortEnv('FETCHPROXY_WS_PORT', FETCHPROXY_DEFAULT_PORT);
 const transport = credentials
   ? new DirectTransport({ credentials, version: VERSION })
   : new FetchproxyTransport({ port, version: VERSION });
 const how = credentials
   ? 'signs in to Board Game Arena directly with BGA_USERNAME / BGA_PASSWORD (no browser needed).'
-  : `fetchproxy bridge on 127.0.0.1:${port}. Install ContextMint Bridge ` +
+  : `fetchproxy bridge on 127.0.0.1:${shownPort}. Install ContextMint Bridge ` +
     '(https://github.com/nullnet-app/contextmint-bridge) and sign in to https://boardgamearena.com in that ' +
     'browser, or set BGA_USERNAME / BGA_PASSWORD to sign in directly.';
 const client = new BgaClient({ transport });

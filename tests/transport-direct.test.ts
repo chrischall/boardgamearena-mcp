@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isTimeoutError } from '@chrischall/mcp-utils';
+import { ResponseTooLargeError, isTimeoutError } from '@chrischall/mcp-utils';
 import { BgaLoginError, DIRECT_ORIGIN, DirectTransport, LOGIN_PATH, type HttpFetch } from '../src/transport-direct.js';
 
 /** Synthetic values only. */
@@ -212,6 +212,33 @@ describe('DirectTransport requests', () => {
       },
     });
     const err = await make(net.fetchFn).fetch({ path: '/x', method: 'GET' }).catch((e: unknown) => e);
+    expect(isTimeoutError(err)).toBe(true);
+  });
+
+  it('refuses an answer larger than the body cap, naming BGA and the limit (never buffered whole)', async () => {
+    const net = signedIn({ [`GET ${DIRECT_ORIGIN}/big`]: () => html('x'.repeat(2048)) });
+    const t = new DirectTransport({
+      credentials: { username: USER, password: PASS },
+      version: '0.0.0-test',
+      fetchFn: net.fetchFn,
+      maxBodyBytes: 1024,
+    });
+    const err = await t.fetch({ path: '/big', method: 'GET' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ResponseTooLargeError);
+    expect((err as Error).message).toMatch(/Board Game Arena/);
+  });
+
+  it('a stalled body times out too (the timer covers the body read, not just the headers)', async () => {
+    const stalled = () =>
+      new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode('<html>')) }), { status: 200 });
+    const net = signedIn({ [`GET ${DIRECT_ORIGIN}/slow`]: stalled });
+    const t = new DirectTransport({
+      credentials: { username: USER, password: PASS },
+      version: '0.0.0-test',
+      fetchFn: net.fetchFn,
+      timeoutMs: 50,
+    });
+    const err = await t.fetch({ path: '/slow', method: 'GET' }).catch((e: unknown) => e);
     expect(isTimeoutError(err)).toBe(true);
   });
 

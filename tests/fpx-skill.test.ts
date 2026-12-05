@@ -77,6 +77,14 @@ describe('boardgamearena-fpx skill files', () => {
     expect(skill).toContain('fpx trust clear fpx-bga');
   });
 
+  it('takes its setup from the shared fpx reference (@fetchproxy/cli skill-reference), copied unedited', () => {
+    const shared = readFileSync(new URL('../node_modules/@fetchproxy/cli/skill-reference/SETUP.md', import.meta.url), 'utf8');
+    const copy = readFileSync(new URL('../skills/boardgamearena-fpx/references/SETUP.md', import.meta.url), 'utf8');
+    expect(copy).toBe(shared);
+    expect(skill).toContain('references/SETUP.md');
+    expect(skill).toMatch(/8-digit pair code/);
+  });
+
   it('documents every verified request and says which moves are live-verified', () => {
     for (const path of [
       'gameinprogress',
@@ -180,7 +188,8 @@ for (const [name, shellPath, flags] of SHELLS) {
       put('page', '');
       const r = run('bga_tables');
       expect(r.code).toBe(2);
-      expect(r.stderr).toMatch(/fpx health -p bga/);
+      // fpx health never connects to the bridge (it always reports role null): fpx pair makes a real round trip.
+      expect(r.stderr).toMatch(/fpx pair -p bga/);
     });
 
     it('re-reads the token once when BGA refuses it, then succeeds', () => {

@@ -14,6 +14,7 @@
 // through untouched (the `full` views, and Can't Stop's game fields in
 // `game_data`).
 
+import { decodeHtmlEntities } from '@chrischall/mcp-utils/scrape';
 import { BgaApiError, ORIGIN, phpAssoc, type BgaClient } from './client.js';
 import { outline } from './game-data.js';
 
@@ -349,12 +350,9 @@ export function renderLog(log: unknown, args: unknown, depth = 0): string {
     return whole;
   });
   if (depth > 0) return filled;
-  return filled
-    .replace(/<[^>]*>/g, '')
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
+  // Tags dropped (not spaced: BGA wraps a name mid-sentence, "<b>Bob</b>'s"), with a class that
+  // stops at the next `<`, so a run of unclosed openers stays linear.
+  return decodeHtmlEntities(filled.replace(/<[^<>]*>/g, ''))
     .replace(/\s+/g, ' ')
     .trim();
 }
