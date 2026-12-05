@@ -1,25 +1,21 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { annotationProblems, type ListedTool } from '@chrischall/mcp-utils/test';
 import { harnessFor } from './helpers.js';
 
 /**
- * Fleet annotation meta-test, read off the wire (tools/list). A move tool
- * must be added to MOVES on purpose (and gated by confirmWrite).
+ * Annotations read off the wire (tools/list). The fleet rules (an explicit boolean readOnlyHint,
+ * no destructive or non-idempotent read, open-world declared) are the kit's annotationProblems;
+ * the tests after it pin this server's own decisions. A move tool must be added to MOVES on
+ * purpose (and gated by confirmWrite).
  */
-interface Ann {
-  readOnlyHint?: unknown;
-  destructiveHint?: unknown;
-  idempotentHint?: unknown;
-  openWorldHint?: unknown;
-}
-
 let h: Awaited<ReturnType<typeof harnessFor>>;
-let ann: Record<string, Ann | undefined>;
+let tools: ListedTool[];
+let ann: Record<string, ListedTool['annotations']>;
 
 beforeAll(async () => {
   h = await harnessFor();
-  ann = Object.fromEntries(
-    (await h.harness.client.listTools()).tools.map((t) => [t.name, t.annotations as Ann | undefined]),
-  );
+  tools = (await h.harness.client.listTools()).tools as ListedTool[];
+  ann = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
 });
 afterAll(async () => {
   await h?.harness.close();
@@ -69,12 +65,8 @@ describe('tool annotations', () => {
     ]);
   });
 
-  it('sets an explicit boolean readOnlyHint on every tool', () => {
-    expect(Object.entries(ann).filter(([, a]) => typeof a?.readOnlyHint !== 'boolean').map(([n]) => n)).toEqual([]);
-  });
-
-  it('never lets a read claim to be destructive', () => {
-    expect(Object.entries(ann).filter(([, a]) => a?.readOnlyHint === true && a?.destructiveHint === true).map(([n]) => n)).toEqual([]);
+  it('meets the fleet annotation rules', () => {
+    expect(annotationProblems(tools)).toEqual([]);
   });
 
   it('marks every tool that reaches BGA open-world; the pure Pickomino and 6 nimmt! maths is closed-world', () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseToolResult } from '@chrischall/mcp-utils/test';
+import { confirmPreview, parseToolResult, type ConfirmPreview } from '@chrischall/mcp-utils/test';
 import { SIGNED_IN_PAGE, USER_ID, harnessFor, ok } from './helpers.js';
 import { TABLE_ID, tableRecord } from './fixtures.js';
 import { parseGameList, restrictionsOf } from '../src/tools/table-setup.js';
@@ -59,8 +59,7 @@ const writes = (t: { apiCalls: Array<{ path: string }> }) =>
     });
 
 async function confirmed(tool: string, args: Record<string, unknown>) {
-  const first = parseToolResult<Preview>(await h!.harness.callTool(tool, args));
-  expect(first.status).toBe('confirmation-required');
+  const first = (await confirmPreview(h!.harness, tool, args)) as ConfirmPreview & Preview;
   expect(writes(h!.transport)).toEqual([]);
   const res = await h!.harness.callTool(tool, { ...args, confirmToken: first.confirmToken });
   return { first, res, body: parseToolResult<Record<string, unknown>>(res) };
