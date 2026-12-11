@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { confirmPreview, parseToolResult, type ConfirmPreview } from '@chrischall/mcp-utils/test';
 import { USER_ID, harnessFor, ok } from './helpers.js';
 import { OPPONENT_ID, TABLE_ID, tableRecord } from './fixtures.js';
-import { CHAT_CAVEAT, chatText, parseChatHistory, privateStatusNote } from '../src/tools/chat.js';
+import { CHAT_CAVEAT, chatCursor, chatText, parseChatCursor, parseChatHistory, privateStatusNote } from '../src/tools/chat.js';
 
 // Synthetic players and messages only. No call here reaches Board Game Arena.
 
@@ -76,6 +76,24 @@ describe('chat parsing', () => {
     expect(parseChatHistory(null, USER_ID)).toEqual([]);
   });
 
+  it('builds and reads the paging cursor', () => {
+    expect(chatCursor([])).toBeUndefined();
+    expect(chatCursor([{ text: 'x' }])).toBeUndefined();
+    expect(
+      chatCursor([
+        { id: 'a', time_unix: 10, text: 'x' },
+        { id: 'b', time_unix: 10, text: 'y' },
+        { id: 'c', time_unix: 11, text: 'z' },
+      ]),
+    ).toBe('10:a,b');
+    expect(chatCursor([{ time_unix: 10, text: 'no id' }])).toBe('10');
+    expect(parseChatCursor(1765400200)).toEqual({ time: 1765400200, seen: [] });
+    expect(parseChatCursor('1765400200')).toEqual({ time: 1765400200, seen: [] });
+    expect(parseChatCursor('10:a,b')).toEqual({ time: 10, seen: ['a', 'b'] });
+    expect(parseChatCursor('soon')).toBeUndefined();
+    expect(parseChatCursor('0')).toBeUndefined();
+  });
+
   it('says what a private chat status means', () => {
     expect(privateStatusNote('underage').refuse).toBeDefined();
     expect(privateStatusNote('admin').refuse).toBeDefined();
@@ -90,10 +108,11 @@ describe('bga_get_chat', () => {
     h = await harnessFor({ [P.history]: ok(HISTORY) });
     const res = await h.harness.callTool('bga_get_chat', { table_id: TABLE_ID });
     expect(JSON.stringify(res)).toMatch(/not from\s+the user|untrusted/i);
-    const body = parseToolResult<{ count: number; messages: Array<{ text: string }>; older_before: number }>(res);
+    const body = parseToolResult<{ count: number; messages: Array<{ text: string }>; older_before: string }>(res);
     expect(body.count).toBe(2);
     expect(body.messages.map((m) => m.text)).toEqual(['hello there', 'gl & hf !']);
-    expect(body.older_before).toBe(1765400000);
+    // The cursor names the boundary second and the messages already shown from it.
+    expect(body.older_before).toBe('1765400000:1');
     const call = h.transport.apiCalls.find((c) => c.path.startsWith(P.history))!;
     expect(call.method).toBe('GET');
     expect(Object.fromEntries(new URLSearchParams(call.path.split('?')[1]))).toEqual({
@@ -112,6 +131,35 @@ describe('bga_get_chat', () => {
     expect(body.chat_note).toBeDefined();
     const q = h.transport.apiCalls.find((c) => c.path.startsWith(P.history))!.path.split('?')[1];
     expect(Object.fromEntries(new URLSearchParams(q))).toEqual({ type: 'privatechat', id: OPPONENT_ID, before: '1765400200' });
+  });
+
+  it('pages back without losing a message that shares the boundary second', async () => {
+    // Page 1 showed id 1 (second 1765400000) and newer. Id 0 was sent in the same second
+    // but fell outside the page. A strict `before=1765400000` would skip it forever, so
+    // the tool asks for one second later and drops what it already showed.
+    const page2 = {
+      ...HISTORY,
+      history: [
+        { id: '1', player_id: OPPONENT_ID, player_name: 'PlayerTwo', text: 'hello', time: '1765400000' },
+        { id: '0', player_id: OPPONENT_ID, player_name: 'PlayerTwo', text: 'same second', time: '1765400000' },
+        { id: '9', player_id: OPPONENT_ID, player_name: 'PlayerTwo', text: 'too new', time: '1765400001' },
+        { id: '-1', player_id: OPPONENT_ID, player_name: 'PlayerTwo', text: 'older', time: '1765399990' },
+      ],
+    };
+    h = await harnessFor({ [P.history]: ok(page2) });
+    const body = parseToolResult<{ messages: Array<{ id: string }>; older_before: string }>(
+      await h.harness.callTool('bga_get_chat', { table_id: TABLE_ID, before: '1765400000:1' }),
+    );
+    expect(body.messages.map((m) => m.id)).toEqual(['-1', '0']);
+    expect(body.older_before).toBe('1765399990:-1');
+    const q = h.transport.apiCalls.find((c) => c.path.startsWith(P.history))!.path.split('?')[1];
+    expect(new URLSearchParams(q).get('before')).toBe('1765400001');
+  });
+
+  it('refuses a malformed before cursor without calling BGA', async () => {
+    h = await harnessFor({ [P.history]: ok(HISTORY) });
+    expect((await h.harness.callTool('bga_get_chat', { table_id: TABLE_ID, before: 'yesterday' })).isError).toBe(true);
+    expect(h.transport.apiCalls.filter((c) => c.path.startsWith(P.history))).toEqual([]);
   });
 
   it('wants exactly one of table_id and player_id', async () => {

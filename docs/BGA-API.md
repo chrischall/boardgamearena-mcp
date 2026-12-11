@@ -186,6 +186,12 @@ BGA's table log and report views add, was refused live: `Access restricted`.
 | Say at a table | `POST table/table/say.html`, form `{table, msg}` | envelope |
 | Say to a player | `POST table/table/say_private.html`, form `{to, msg}` | envelope |
 
+- Paging: `before` is a whole Unix second, and whether BGA treats it as strict (`<`) or
+  inclusive (`<=`) has not been checked. With a bare time, the other messages of the
+  boundary second would be skipped (strict) or repeated (inclusive). So `bga_get_chat`
+  returns `older_before` as `<unix s>:<id>,<id>…`, the ids being the messages it already
+  showed from that second. The next read sends `before=<unix s + 1>` and drops anything
+  newer than that second and the listed ids, which is correct either way.
 - The chat input (`sendMessage`) sends `baseparams` plus `msg` with `ajaxcall(…, "post")`:
   a form body (`application/x-www-form-urlencoded`) with the usual token headers, sent by
   `BgaClient.bgaPostAction`. It strips line breaks first; the tool does the same.
