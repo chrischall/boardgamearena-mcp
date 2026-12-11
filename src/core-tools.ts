@@ -15,6 +15,7 @@ import { registerPerformActionTool } from './tools/perform-action.js';
 import { registerAutoplayTools } from './tools/autoplay.js';
 import { registerTableSetupTools } from './tools/table-setup.js';
 import { registerAccountTool } from './tools/account.js';
+import { registerChatTools } from './tools/chat.js';
 
 export type Registrar = (server: McpServer, client: BgaClient) => void;
 
@@ -29,6 +30,7 @@ export const CORE_REGISTRARS: readonly Registrar[] = [
   registerAutoplayTools,
   registerTableSetupTools,
   registerAccountTool,
+  registerChatTools,
 ];
 
 /** Any property is a no-op function: registration never calls BGA, it only wires handlers. */

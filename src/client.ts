@@ -248,11 +248,28 @@ export class BgaClient {
     return this.request<T>(path, query, true);
   }
 
-  private async request<T>(path: string, query: Record<string, QueryValue> | undefined, action: boolean): Promise<T> {
+  /**
+   * POST a form to a BGA XHR endpoint, as BGA's own `ajaxcall(…, "post")` does (the chat input sends
+   * its message this way). Same token headers, envelope and write-outcome semantics as
+   * {@link bgaAction}; the fields go in an `application/x-www-form-urlencoded` body, not the URL.
+   */
+  async bgaPostAction<T = unknown>(path: string, form: Record<string, QueryValue>): Promise<T> {
+    return this.request<T>(path, form, true, 'POST');
+  }
+
+  private async request<T>(
+    path: string,
+    query: Record<string, QueryValue> | undefined,
+    action: boolean,
+    method: 'GET' | 'POST' = 'GET',
+  ): Promise<T> {
     if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('//')) {
       throw new BgaApiError(`BGA paths must be relative to ${ORIGIN}: ${JSON.stringify(path)}`);
     }
-    const full = withQuery(`/${path.replace(/^\/+/, '')}`, query);
+    const post = method === 'POST';
+    const full = withQuery(`/${path.replace(/^\/+/, '')}`, post ? undefined : query);
+    // withQuery's encoding (arrays as key[]) is reused for the form body: everything after its "?".
+    const body = post ? (withQuery('/', query).split('?')[1] ?? '') : undefined;
     const bare = full.split('?')[0]!;
     for (let attempt = 1; ; attempt++) {
       const { token } = await this.ensureSession();
@@ -260,16 +277,21 @@ export class BgaClient {
       try {
         res = await this.transport.fetch({
           path: full,
-          method: 'GET',
-          headers: { 'X-Request-Token': token, 'X-Requested-With': 'XMLHttpRequest' },
+          method,
+          headers: {
+            'X-Request-Token': token,
+            'X-Requested-With': 'XMLHttpRequest',
+            ...(post ? { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' } : {}),
+          },
+          ...(body !== undefined ? { body } : {}),
         });
       } catch (e) {
-        if (action && mayHaveBeenSent(e)) throw unknownOutcome(bare, e);
+        if (action && mayHaveBeenSent(e)) throw unknownOutcome(bare, e, method);
         throw describeFailure(e);
       }
-      if (action && res.status >= 500) throw unknownOutcome(bare, new BgaApiError(`HTTP ${res.status}`, res.status));
+      if (action && res.status >= 500) throw unknownOutcome(bare, new BgaApiError(`HTTP ${res.status}`, res.status), method);
       try {
-        return normalizeData(this.unwrap(full, res)) as T;
+        return normalizeData(this.unwrap(full, res, method)) as T;
       } catch (e) {
         if (!(e instanceof AuthLooking)) throw e;
         this.session = undefined;
@@ -278,19 +300,19 @@ export class BgaClient {
         // sign-in problem: the endpoint itself has nothing to serve (e.g. the
         // history of a just-finished table answers an HTML page).
         throw new BgaApiError(
-          `GET ${bare} ${e.message} even with a fresh request token while signed in — ` +
+          `${method} ${bare} ${e.message} even with a fresh request token while signed in — ` +
             'the endpoint is unavailable for this request (a finished table, a wrong game server, or BGA maintenance).',
         );
       }
     }
   }
 
-  private unwrap(path: string, res: FetchResult): unknown {
+  private unwrap(path: string, res: FetchResult, method: 'GET' | 'POST' = 'GET'): unknown {
     const bare = path.split('?')[0];
     if (res.status === 401 || res.status === 403) throw new AuthLooking(`answered HTTP ${res.status}`);
     if (res.status < 200 || res.status >= 300) {
       throw new BgaApiError(
-        `Board Game Arena GET ${bare} failed with HTTP ${res.status}`,
+        `Board Game Arena ${method} ${bare} failed with HTTP ${res.status}`,
         res.status,
         res.status >= 500 ? 'BGA may be busy or in maintenance; retry shortly.' : undefined,
       );
@@ -311,7 +333,7 @@ export class BgaClient {
     if (Number(env.code) === STALE_TOKEN_CODE || /request.?token/i.test(said)) {
       throw new AuthLooking(`refused the request token (${truncateErrorMessage(said, 200)})`);
     }
-    throw new BgaApiError(`Board Game Arena refused GET ${bare}: ${truncateErrorMessage(said, 300)}`);
+    throw new BgaApiError(`Board Game Arena refused ${method} ${bare}: ${truncateErrorMessage(said, 300)}`);
   }
 
   private async ensureSession(): Promise<Session> {
@@ -403,12 +425,14 @@ function describeFailure(e: unknown): unknown {
 }
 
 /** A game action that was sent but got no usable answer: it may have been played. */
-function unknownOutcome(bare: string, cause: unknown): WriteOutcomeUnknownError {
-  return new WriteOutcomeUnknownError('Board Game Arena', 'GET', {
+function unknownOutcome(bare: string, cause: unknown, method: 'GET' | 'POST' = 'GET'): WriteOutcomeUnknownError {
+  return new WriteOutcomeUnknownError('Board Game Arena', method, {
     cause,
     hint:
-      `The move (${bare}) may have been played. Re-read the table (bga_get_game_state) before trying again; ` +
-      'do not resend blindly.',
+      method === 'POST'
+        ? `The request (${bare}) may have gone through. Check before trying again; do not resend blindly.`
+        : `The move (${bare}) may have been played. Re-read the table (bga_get_game_state) before trying again; ` +
+          'do not resend blindly.',
   });
 }
 

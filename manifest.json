@@ -231,6 +231,14 @@
     {
       "name": "bga_whoami",
       "description": "Your BGA account: id, name, premium, karma (no personal details)"
+    },
+    {
+      "name": "bga_get_chat",
+      "description": "Read a table's chat or a private chat with one player"
+    },
+    {
+      "name": "bga_send_chat",
+      "description": "Send a chat message at a table or to one player (confirm-gated; private messages not yet live-verified)"
     }
   ]
 }

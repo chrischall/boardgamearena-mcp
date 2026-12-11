@@ -40,6 +40,7 @@ describe('tool annotations', () => {
       'bga_game_actions',
       'bga_game_data',
       'bga_game_rules',
+      'bga_get_chat',
       'bga_get_game_state',
       'bga_get_history',
       'bga_get_table',
@@ -59,6 +60,7 @@ describe('tool annotations', () => {
       'bga_sechsnimmt_play_card',
       'bga_sechsnimmt_play_recommended',
       'bga_sechsnimmt_take_row',
+      'bga_send_chat',
       'bga_start_table',
       'bga_wait_for_turn',
       'bga_whoami',
@@ -118,9 +120,15 @@ describe('tool annotations', () => {
     // Table set-up writes (src/tools/table-setup.ts): creating or joining a table can be undone by leaving it;
     // starting, accepting a start and leaving cannot.
     const TABLE_WRITES = { bga_create_table: false, bga_join_table: false, bga_start_table: true, bga_accept_game_start: true, bga_leave_table: true };
+    // Chat (src/tools/chat.ts): a sent message cannot be unsent, but it adds rather than destroys.
+    const CHAT_WRITES = { bga_send_chat: false };
     expect(Object.entries(ann).filter(([, a]) => a?.readOnlyHint === false).map(([n]) => n).sort()).toEqual(
-      [...MOVES, ...Object.keys(TABLE_WRITES)].sort(),
+      [...MOVES, ...Object.keys(TABLE_WRITES), ...Object.keys(CHAT_WRITES)].sort(),
     );
+    for (const [n, destructive] of Object.entries(CHAT_WRITES)) {
+      expect(ann[n]?.destructiveHint, n).toBe(destructive);
+      expect(ann[n]?.idempotentHint, n).toBe(false);
+    }
     for (const [n, destructive] of Object.entries(TABLE_WRITES)) {
       expect(ann[n]?.destructiveHint, n).toBe(destructive);
       expect(ann[n]?.idempotentHint, n).toBe(false);
