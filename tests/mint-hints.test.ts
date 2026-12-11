@@ -47,6 +47,8 @@ const EXPECTED_INTENT: Record<string, string> = {
   bga_start_table: 'change',
   bga_accept_game_start: 'change',
   bga_leave_table: 'change',
+  bga_get_chat: 'lookup',
+  bga_send_chat: 'change',
 };
 
 let h: Awaited<ReturnType<typeof harnessFor>>;

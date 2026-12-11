@@ -122,6 +122,8 @@ with the right one.
 | `bga_start_table` | Start a table you created, with the players seated |
 | `bga_accept_game_start` | Accept the start of a realtime game you joined |
 | `bga_leave_table` | Leave a table before its game starts (leaving a game in play is abandoning it) |
+| `bga_get_chat` | Read a table's chat, or your private chat with one player: each message's time, author and text, oldest first, with paging further back |
+| `bga_send_chat` | Send a chat message at a table or privately to one player. Confirm-gated: the preview shows the exact text and where it goes, and warns before an unsolicited private message |
 
 **Moves are confirm-gated.** The first call sends nothing. It returns a preview and a
 `confirmToken`: the table, the game, the move, the current state, and whether the table

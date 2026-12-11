@@ -168,6 +168,31 @@ it started). Accept was only seen **refused** (no start pending), so its preview
   `fireplayer {player}` and `invitePlayer {player: <id>}` for a real player; the
   server does not send them.
 
+## Chat: read and send
+
+From BGA's own site code (`ly_metasite.js` and the svelte main bundle, release
+261210-1047, read 2026-12-11). Tools: `bga_get_chat`, `bga_send_chat`. **Not yet seen
+to succeed live from this server**: every send preview carries a caveat until one has.
+
+| What | Request | Answer |
+|---|---|---|
+| Table chat history | `GET table/table/chatHistory.html?type=table&id=<table>&all=true` (the table log and report views), or `…&before=<unix s>` for older pages | `data` = `{type, id, status, history: [{id, player_id, player_name, text, time}]}`; `text` is HTML, `time` Unix seconds |
+| Private chat history | `GET table/table/chatHistory.html?type=privatechat&id=<player id>[&before=<unix s>]` | as above; `status` `underage` (BGA forbids the chat), `admin` (staff: use the contact page), `newchat` (no conversation yet), `newchattoconfirm` (they wrote first, not accepted) |
+| Say at a table | `POST table/table/say.html`, form `{table, msg}` | envelope |
+| Say to a player | `POST table/table/say_private.html`, form `{to, msg}` | envelope |
+
+- The chat input (`sendMessage`) sends `baseparams` plus `msg` with `ajaxcall(…, "post")`:
+  a form body (`application/x-www-form-urlencoded`) with the usual token headers, sent by
+  `BgaClient.bgaPostAction`. It strips line breaks first; the tool does the same.
+- On a game page whose chat lives on the game server (`gameui.chat_on_gs_side`), BGA's
+  client posts the same form to `/<game>/<game>/say.html` too, and its first post then
+  carries `no_notif=1`. The lobby's table chat window posts to `table/table/say.html`
+  alone, which is what the tool sends.
+- Group chat (`group/group/say.html`, history `type=group`) and the site-wide chat
+  (`chat/chat/say.html`) exist; the tools do not send to them.
+- Before a first private message BGA shows "Unsolicited messages may lead to be blocked
+  and affect your reputation": the send preview reads the chat's `status` and says so.
+
 ## Learning any game
 
 - **Rules and settings.** `GET /gamelist/gamelist/gameDetails.html?game=<name>` answers

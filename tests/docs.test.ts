@@ -96,6 +96,9 @@ describe('docs/BGA-API.md', () => {
       'notificationHistory.html',
       'noerrortracking=true',
       'lock=',
+      'table/table/say.html',
+      'table/table/say_private.html',
+      'table/table/chatHistory.html',
     ]) {
       expect(api, s).toContain(s);
     }

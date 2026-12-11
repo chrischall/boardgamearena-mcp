@@ -124,6 +124,14 @@ generic reads and a generic action tool.
   Previews and write results carry no player names or group names (`safeTableView`) and
   `bga_answer` only as a scalar. Unknown outcomes point at `bga_list_tables
   {include_open: true}` (adds `status=open`). The catalogue is memoised for an hour.
+- **Chat** (src/tools/chat.ts, docs/BGA-API.md "Chat"): `bga_get_chat` reads
+  `table/table/chatHistory.html` (`type` table / privatechat; a table reads `all=true`,
+  paging uses `before`); `bga_send_chat` POSTs a form (`bgaPostAction`, the only POST
+  besides sign-in) to `say.html` `{table, msg}` or `say_private.html` `{to, msg}`, as
+  BGA's chat input does. From site code only (2026-12-11): keep `CHAT_CAVEAT` until a
+  send is seen live. The send is `confirmWrite`-gated; its preview carries ids and the
+  user's message, never other players' names or messages; a private chat's `status`
+  `underage`/`admin` refuses, `newchat` warns about unsolicited messages.
 - **The account** (src/account.ts): `account/account/getInfo.html`, BGA's own "who am I"
   (verified live 2026-12-02). It carries personal data (email, birthdate, city, gender,
   age): only the allowlist in `projectAccount` (id, name, premium, beginner, karma,
