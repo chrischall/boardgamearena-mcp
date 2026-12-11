@@ -3,7 +3,7 @@
   "manifest_version": "0.3",
   "name": "boardgamearena-mcp",
   "display_name": "Board Game Arena",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Board Game Arena for Claude — your tables, game state and move advice, with confirm-gated moves, through your signed-in session. Outside assistance in ranked games breaks BGA rules: use it at friendly / unranked tables.",
   "author": {
     "name": "Chris Hall",
