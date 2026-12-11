@@ -5,7 +5,7 @@
 
 ### Features
 
-* add bga_get_chat and bga_send_chat ([#56](https://github.com/chrischall/boardgamearena-mcp/issues/56)) ([0a109ad](https://github.com/chrischall/boardgamearena-mcp/commit/0a109ad32b8581cb4cbe05671d772b3b295564ff))
+* add bga_get_chat and bga_send_chat (thanks @hallvardvo) ([#56](https://github.com/chrischall/boardgamearena-mcp/issues/56)) ([0a109ad](https://github.com/chrischall/boardgamearena-mcp/commit/0a109ad32b8581cb4cbe05671d772b3b295564ff))
 
 
 ### Bug Fixes
