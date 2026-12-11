@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/chrischall/boardgamearena-mcp/compare/v0.4.0...v0.5.0) (2026-12-11)
+
+
+### Features
+
+* add bga_get_chat and bga_send_chat (thanks @hallvardvo) ([#56](https://github.com/chrischall/boardgamearena-mcp/issues/56)) ([0a109ad](https://github.com/chrischall/boardgamearena-mcp/commit/0a109ad32b8581cb4cbe05671d772b3b295564ff))
+
+
+### Bug Fixes
+
+* **chat:** page back through chat without skipping same-second messages ([#58](https://github.com/chrischall/boardgamearena-mcp/issues/58)) ([97113bb](https://github.com/chrischall/boardgamearena-mcp/commit/97113bb44d5518ebfbd30e1fe0c719bccbb4dff2))
+
 ## [0.4.0](https://github.com/chrischall/boardgamearena-mcp/compare/v0.3.0...v0.4.0) (2026-12-09)
 
 
