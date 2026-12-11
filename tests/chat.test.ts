@@ -86,7 +86,7 @@ describe('chat parsing', () => {
 });
 
 describe('bga_get_chat', () => {
-  it('reads a whole table chat (all=true) inside the untrusted envelope', async () => {
+  it('reads a table chat (type=table, no all=true: BGA refuses that to players) inside the untrusted envelope', async () => {
     h = await harnessFor({ [P.history]: ok(HISTORY) });
     const res = await h.harness.callTool('bga_get_chat', { table_id: TABLE_ID });
     expect(JSON.stringify(res)).toMatch(/not from\s+the user|untrusted/i);
@@ -99,7 +99,6 @@ describe('bga_get_chat', () => {
     expect(Object.fromEntries(new URLSearchParams(call.path.split('?')[1]))).toEqual({
       type: 'table',
       id: String(TABLE_ID),
-      all: 'true',
     });
   });
 
@@ -124,10 +123,11 @@ describe('bga_get_chat', () => {
 });
 
 describe('bga_send_chat', () => {
-  it('previews first (no names, the exact message, the caveat), then POSTs {table, msg} as a form', async () => {
+  it('previews first (no names, the exact message; no caveat: verified live), then POSTs {table, msg} as a form', async () => {
     h = await harnessFor({ [P.one]: ok(tableRecord()), [P.say]: ok(null) });
     const { first, body } = await confirmed({ table_id: TABLE_ID, message: 'good game\nthanks!' });
-    expect(first.preview).toMatchObject({ to: 'everyone at the table', message: 'good game thanks!', caveat: CHAT_CAVEAT });
+    expect(first.preview).toMatchObject({ to: 'everyone at the table', message: 'good game thanks!' });
+    expect(first.preview.caveat).toBeUndefined();
     expect(first.preview.table).toMatchObject({ id: String(TABLE_ID) });
     expect(first.preview.table).toHaveProperty('ranked');
     expect(JSON.stringify(first.preview)).not.toContain('PlayerTwo');
@@ -143,7 +143,7 @@ describe('bga_send_chat', () => {
   it('sends a private message as {to, msg}, warning first when there is no conversation yet', async () => {
     h = await harnessFor({ [P.history]: ok({ status: 'newchat', history: [] }), [P.sayPrivate]: ok(null) });
     const { first, body } = await confirmed({ player_id: Number(OPPONENT_ID), message: 'rematch?' });
-    expect(first.preview).toMatchObject({ player_id: OPPONENT_ID, chat_status: 'newchat', message: 'rematch?' });
+    expect(first.preview).toMatchObject({ player_id: OPPONENT_ID, chat_status: 'newchat', message: 'rematch?', caveat: CHAT_CAVEAT });
     expect(first.preview.warning).toMatch(/unsolicited/);
     const [sent] = sends(h.transport);
     expect(sent!.path).toBe(P.sayPrivate);

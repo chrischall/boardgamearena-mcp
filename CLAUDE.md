@@ -125,11 +125,11 @@ generic reads and a generic action tool.
   `bga_answer` only as a scalar. Unknown outcomes point at `bga_list_tables
   {include_open: true}` (adds `status=open`). The catalogue is memoised for an hour.
 - **Chat** (src/tools/chat.ts, docs/BGA-API.md "Chat"): `bga_get_chat` reads
-  `table/table/chatHistory.html` (`type` table / privatechat; a table reads `all=true`,
-  paging uses `before`); `bga_send_chat` POSTs a form (`bgaPostAction`, the only POST
+  `table/table/chatHistory.html` (`type` table / privatechat, paging with `before`; never
+  `all=true`, which BGA refuses to players: "Access restricted"); `bga_send_chat` POSTs a form (`bgaPostAction`, the only POST
   besides sign-in) to `say.html` `{table, msg}` or `say_private.html` `{to, msg}`, as
-  BGA's chat input does. From site code only (2026-12-11): keep `CHAT_CAVEAT` until a
-  send is seen live. The send is `confirmWrite`-gated; its preview carries ids and the
+  BGA's chat input does. Verified live 2026-12-11: the table send and the table read. The
+  private send is from site code only and keeps `CHAT_CAVEAT` until it is seen live. The send is `confirmWrite`-gated; its preview carries ids and the
   user's message, never other players' names or messages; a private chat's `status`
   `underage`/`admin` refuses, `newchat` warns about unsolicited messages.
 - **The account** (src/account.ts): `account/account/getInfo.html`, BGA's own "who am I"

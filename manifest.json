@@ -238,7 +238,7 @@
     },
     {
       "name": "bga_send_chat",
-      "description": "Send a chat message at a table or to one player (confirm-gated; not yet live-verified)"
+      "description": "Send a chat message at a table or to one player (confirm-gated; private messages not yet live-verified)"
     }
   ]
 }

@@ -171,12 +171,17 @@ it started). Accept was only seen **refused** (no start pending), so its preview
 ## Chat: read and send
 
 From BGA's own site code (`ly_metasite.js` and the svelte main bundle, release
-261210-1047, read 2026-12-11). Tools: `bga_get_chat`, `bga_send_chat`. **Not yet seen
-to succeed live from this server**: every send preview carries a caveat until one has.
+261210-1047, read 2026-12-11). Tools: `bga_get_chat`, `bga_send_chat`.
+
+**Verified live 2026-12-11** (the owner's account, a friendly hot-seat Pickomino table
+that was never opened): `say.html` answered `"ok"` and the message read back from
+`chatHistory.html` (`type=table`, with and without `before`). **The private send is not
+yet seen to succeed live**: its preview carries a caveat until it has. `all=true`, which
+BGA's table log and report views add, was refused live: `Access restricted`.
 
 | What | Request | Answer |
 |---|---|---|
-| Table chat history | `GET table/table/chatHistory.html?type=table&id=<table>&all=true` (the table log and report views), or `…&before=<unix s>` for older pages | `data` = `{type, id, status, history: [{id, player_id, player_name, text, time}]}`; `text` is HTML, `time` Unix seconds |
+| Table chat history | `GET table/table/chatHistory.html?type=table&id=<table>` (the latest messages), or `…&before=<unix s>` for older pages | `data` = `{type, id, history: [{id, player_id, player_name, type: "chat", time, is_new, text}]}`; `text` is HTML, `time` Unix seconds as a string. Verified live 2026-12-11 |
 | Private chat history | `GET table/table/chatHistory.html?type=privatechat&id=<player id>[&before=<unix s>]` | as above; `status` `underage` (BGA forbids the chat), `admin` (staff: use the contact page), `newchat` (no conversation yet), `newchattoconfirm` (they wrote first, not accepted) |
 | Say at a table | `POST table/table/say.html`, form `{table, msg}` | envelope |
 | Say to a player | `POST table/table/say_private.html`, form `{to, msg}` | envelope |

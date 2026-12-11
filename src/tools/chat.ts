@@ -1,16 +1,20 @@
 // Chat: read and send messages at a table, or privately to one player.
 //
 // Wire facts, from BGA's own site code (ly_metasite.js and the svelte main bundle, release
-// 261210-1047, read 2026-12-11). Not yet seen to succeed live from this server (CHAT_CAVEAT):
+// 261210-1047, read 2026-12-11). Verified live 2026-12-11 (the owner's account, a friendly hot-seat
+// Pickomino table): the table send and the table history read. The private send is not yet seen to
+// succeed live, so its preview keeps CHAT_CAVEAT:
 // - send at a table: POST table/table/say.html {table, msg} — the chat window's input
 //   (`sendMessage`: baseparams + msg, ajaxcall "post"). On a game page whose chat lives on the
 //   game server, BGA's client also posts the same form to /<game>/<game>/say.html (and the first
 //   post then carries no_notif=1); the lobby's table chat window posts to table/table/say.html alone.
 // - send to a player: POST table/table/say_private.html {to, msg}.
-// - history: GET table/table/chatHistory.html {type, id, before} (`before` = the oldest message's
-//   time, for older pages) or {type: "table", id, all: true} (the whole table chat, as BGA's table
-//   log and report views read it). `type` is "table" or "privatechat" (a player, id = their user id).
-//   data = {type, id, status, history: [{id, player_id, player_name, text (HTML), time (Unix s)}]}.
+// - history: GET table/table/chatHistory.html {type, id} (the latest messages) or {type, id, before}
+//   (`before` = the oldest message's time, for older pages). `type` is "table" or "privatechat" (a
+//   player, id = their user id). Live: data = {type, id, history: [{id, player_id, player_name, type:
+//   "chat", time (Unix s, a string), is_new, text (HTML)}]}. BGA's table log and report views add
+//   all=true, which BGA refused live for a player ("Access restricted": moderators only).
+//   A private chat's data also carries `status`.
 //   A private chat's status says whether you may talk: "underage" (BGA forbids it), "admin" (BGA
 //   staff: use the contact page), "newchat" (no conversation yet: an unsolicited message can get you
 //   blocked and hurt your reputation), "newchattoconfirm" (they wrote first; not yet accepted).
@@ -163,12 +167,8 @@ export function registerChatTools(server: McpServer, client: BgaClient): void {
     },
     async ({ table_id, player_id, before, limit }) => {
       const c = channelOf({ table_id, player_id });
-      const query: Record<string, QueryValue> =
-        before !== undefined
-          ? { type: historyType(c), id: c.id, before }
-          : c.kind === 'table'
-            ? { type: 'table', id: c.id, all: true }
-            : { type: historyType(c), id: c.id };
+      // Not all=true: BGA refuses it to players ("Access restricted", live 2026-12-11).
+      const query: Record<string, QueryValue> = { type: historyType(c), id: c.id, ...(before !== undefined ? { before } : {}) };
       const [data, me] = await Promise.all([client.bgaGet<Rec>(CHAT_PATHS.history, query), client.userId()]);
       const all = parseChatHistory(data, me);
       const max = limit ?? 30;
@@ -256,7 +256,8 @@ export function registerChatTools(server: McpServer, client: BgaClient): void {
           ...target,
           message: msg,
           ...extra,
-          caveat: CHAT_CAVEAT,
+          // The table send was seen to succeed live (2026-12-11); the private send not yet.
+          ...(c.kind === 'player' ? { caveat: CHAT_CAVEAT } : {}),
         },
         args: { table_id, player_id, message },
         confirmToken,
