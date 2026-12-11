@@ -116,6 +116,31 @@ export function parseChatHistory(data: unknown, me: string): ChatMessage[] {
   return out.sort((a, b) => (a.time_unix ?? 0) - (b.time_unix ?? 0));
 }
 
+/**
+ * The paging cursor: `<unix s>` or `<unix s>:<id>,<id>…`, naming the oldest second shown and
+ * the messages already shown from it. BGA's `before` is a whole second, and whether it is
+ * strict is not known, so a bare time could skip (strict) or repeat (inclusive) the other
+ * messages of that second. With the ids, the next read asks for one second later and drops
+ * what was shown: nothing is lost either way. BGA ids are numeric; an id the cursor
+ * cannot carry leaves the bare time.
+ */
+export function chatCursor(messages: readonly ChatMessage[]): string | undefined {
+  const t = messages[0]?.time_unix;
+  if (t === undefined) return undefined;
+  const ids = messages.filter((m) => m.time_unix === t).map((m) => m.id);
+  const safe = ids.every((id): id is string => id !== undefined && /^[\w-]+$/.test(id));
+  return safe && ids.length > 0 ? `${t}:${ids.join(',')}` : String(t);
+}
+
+/** Reads a cursor from {@link chatCursor}, or a plain Unix time. Undefined when malformed. */
+export function parseChatCursor(before: string | number): { time: number; seen: string[] } | undefined {
+  const m = /^(\d+)(?::([\w-]+(?:,[\w-]+)*))?$/.exec(String(before));
+  if (!m) return undefined;
+  const time = Number(m[1]);
+  if (!Number.isSafeInteger(time) || time <= 0) return undefined;
+  return { time, seen: m[2] ? m[2].split(',') : [] };
+}
+
 /** What a private chat's status means for sending. `refuse` = BGA will not let you talk. */
 export function privateStatusNote(status: string | undefined): { refuse?: string; warning?: string; note?: string } {
   switch (status) {
@@ -156,33 +181,48 @@ export function registerChatTools(server: McpServer, client: BgaClient): void {
       inputSchema: z.object({
         table_id: tableIdOpt.optional(),
         player_id: playerIdArg.optional(),
-        before: z.coerce
-          .number()
-          .int()
-          .positive()
+        before: z
+          .union([z.number().int().positive(), z.string().min(1)])
           .optional()
-          .describe('Only messages before this Unix time (seconds): an earlier answer\'s older_before.'),
+          .describe('An earlier answer\'s older_before, to read older messages (or a Unix time in seconds).'),
         limit: z.coerce.number().int().min(1).max(100).optional().describe('Most messages returned, newest kept (default 30).'),
       }),
     },
     async ({ table_id, player_id, before, limit }) => {
       const c = channelOf({ table_id, player_id });
+      const cursor = before === undefined ? undefined : parseChatCursor(before);
+      if (before !== undefined && !cursor) {
+        throw new McpToolError('`before` must be an earlier answer\'s older_before (or a Unix time in seconds).', {});
+      }
+      // With the ids of the boundary second, ask for one second later and drop what was shown.
+      const bgaBefore = cursor && (cursor.seen.length > 0 ? cursor.time + 1 : cursor.time);
       // Not all=true: BGA refuses it to players ("Access restricted", live 2026-12-11).
-      const query: Record<string, QueryValue> = { type: historyType(c), id: c.id, ...(before !== undefined ? { before } : {}) };
+      const query: Record<string, QueryValue> = {
+        type: historyType(c),
+        id: c.id,
+        ...(bgaBefore !== undefined ? { before: bgaBefore } : {}),
+      };
       const [data, me] = await Promise.all([client.bgaGet<Rec>(CHAT_PATHS.history, query), client.userId()]);
-      const all = parseChatHistory(data, me);
+      const seen = new Set(cursor?.seen ?? []);
+      const all = parseChatHistory(data, me).filter(
+        (m) =>
+          cursor === undefined ||
+          m.time_unix === undefined ||
+          m.time_unix < cursor.time ||
+          (m.time_unix === cursor.time && !(m.id !== undefined && seen.has(m.id))),
+      );
       const max = limit ?? 30;
       const messages = all.slice(-max);
       const status = str(asRec(data).status);
       const s = c.kind === 'player' ? privateStatusNote(status) : {};
-      const oldest = messages[0]?.time_unix;
+      const older = chatCursor(messages);
       return bgaResult({
         chat: c.kind,
         ...(c.kind === 'table' ? { table_id: c.id } : { player_id: c.id }),
         count: messages.length,
         ...(all.length > messages.length ? { more_in_this_page: all.length - messages.length } : {}),
         messages,
-        ...(oldest !== undefined ? { older_before: oldest } : {}),
+        ...(older !== undefined ? { older_before: older } : {}),
         ...(c.kind === 'player' && status ? { chat_status: status } : {}),
         ...(s.refuse ? { cannot_write: s.refuse } : {}),
         ...(s.warning ? { warning: s.warning } : {}),
