@@ -81,10 +81,12 @@ describe('_meta.mint on tools/list', () => {
     expect(sorted).toEqual(byIntent());
   });
 
-  it("one canonical read: bga_list_tables answers what's new (whose turn), with no subject, and offers view brief", () => {
+  it("one canonical read: bga_list_tables answers what's new (whose turn), with no subject or range, and offers view brief", () => {
     expect(mintHintReport(tools, { prefix: 'bga', domain: 'work' }).canonical).toEqual(['bga_list_tables']);
     const t = tools.find((x) => x.name === 'bga_list_tables')!;
     expect(t._meta?.mint).not.toHaveProperty('subject');
+    // Standing: it answers with the tables in play now, whatever days were asked about.
+    expect(t._meta?.mint).not.toHaveProperty('when');
     expect((t.inputSchema?.properties?.view as { enum?: string[] } | undefined)?.enum).toContain('brief');
   });
 });
