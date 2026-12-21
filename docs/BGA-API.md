@@ -33,7 +33,10 @@ Two transports, chosen at startup (`src/transport-select.ts`):
      bundle is for creating a Studio account). `/account/auth/getRequestToken.html`
      (`{bgapp: "bga"}`) also mints a token; the server reads it from the page instead.
 
-  Cookies are kept in memory only. A wrong password or an unrecognised refusal is never
+  The signed-in cookies are saved (`BGA_SESSION_FILE`, default
+  `$MCP_DATA_DIR` or `$HOME` + `/.boardgamearena-mcp/session.json`, 0600, bound to the
+  username and password; `BGA_SESSION_CACHE=false` keeps them in memory), so a restart
+  starts from the saved session instead of signing in. A wrong password or an unrecognised refusal is never
   retried in the same process; a lockout is held until `wait_until`. When a session page
   shows no signed-in user, the client signs in again once (`reauthenticate`) and
   re-reads it. Redirects are followed only within `*.boardgamearena.com` over https.

@@ -66,6 +66,8 @@ broken, if any: the bridge, the extension pairing, or your BGA sign-in.
 |---|---|---|
 | `BGA_USERNAME` | no | Your BGA username (or email). With `BGA_PASSWORD`, the server signs in directly. |
 | `BGA_PASSWORD` | no | Your BGA password. Leave both unset to use the browser bridge. |
+| `BGA_SESSION_CACHE` | no | Direct mode: `false` keeps the sign-in in memory only, so every start signs in again. Default on: the session cookies are saved, never the password. |
+| `BGA_SESSION_FILE` | no | Where that sign-in is saved. Default `$MCP_DATA_DIR/.boardgamearena-mcp/session.json`, else under `$HOME`; written 0600, bound to the username and password. |
 | `BGA_WS_PORT` | no | Bridge mode: override the fetchproxy WebSocket port (unset: `FETCHPROXY_WS_PORT`, else 37149). |
 | `BGA_PLUGINS_DIR` | no | Directory of extra game plugins (`.js` / `.mjs`) to load at startup (default `~/.boardgamearena-mcp/plugins`). See [Game plugins](#game-plugins). |
 

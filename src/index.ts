@@ -19,6 +19,7 @@ import { BgaClient } from './client.js';
 import { FetchproxyTransport } from './transport-fetchproxy.js';
 import { DirectTransport } from './transport-direct.js';
 import { readCredentials } from './transport-select.js';
+import { createSessionCache } from './session-cache.js';
 import { loadLocalEnv } from './local-env.js';
 import { CORE_REGISTRARS } from './core-tools.js';
 import { loadPlugins } from './plugin-host/loader.js';
@@ -40,7 +41,8 @@ const credentials = readCredentials();
 const port = readPortEnv('BGA_WS_PORT');
 const shownPort = port ?? readPortEnv('FETCHPROXY_WS_PORT', FETCHPROXY_DEFAULT_PORT);
 const transport = credentials
-  ? new DirectTransport({ credentials, version: VERSION })
+  ? // The signed-in cookies are saved across restarts (BGA_SESSION_CACHE=false turns that off).
+    new DirectTransport({ credentials, version: VERSION, persistence: createSessionCache(credentials) })
   : new FetchproxyTransport({ port, version: VERSION });
 const how = credentials
   ? 'signs in to Board Game Arena directly with BGA_USERNAME / BGA_PASSWORD (no browser needed).'

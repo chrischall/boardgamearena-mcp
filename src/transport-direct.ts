@@ -14,8 +14,11 @@
 // later call answers the same error until the server restarts with new
 // credentials. A lockout is held until its end time without another attempt.
 //
-// Cookies are kept in memory only, keyed by name (mcp-utils mergeSetCookies) and
-// sent to every boardgamearena.com host. Every hop is one fetchBounded call: its
+// Cookies are keyed by name (mcp-utils mergeSetCookies) and sent to every
+// boardgamearena.com host. Given a `persistence` (src/session-cache.ts), the
+// signed-in jar is saved and the next process starts from it, so a restart
+// does not post the password again; a session BGA has ended, or a rejected
+// password, clears it. Every hop is one fetchBounded call: its
 // timer covers the body read, a tool call's cancellation aborts it, and an answer
 // over the body cap is refused rather than buffered whole. The apex redirects to a language host
 // (en.boardgamearena.com); the first redirect pins that host for the session.
@@ -23,6 +26,8 @@
 import { McpToolError, fetchBounded, mergeSetCookies, truncateErrorMessage } from '@chrischall/mcp-utils';
 import { BgaApiError, extractRequestToken, extractUserId } from './client.js';
 import type { BgaTransport, FetchInit, FetchResult } from './transport.js';
+import type { PersistedCookieSession, SyncStatePersistence } from '@chrischall/mcp-utils/session';
+import { reportCacheWriteFailure, type StoredJar } from './session-cache.js';
 
 export const DIRECT_ORIGIN = 'https://boardgamearena.com';
 /** Any page carries a request token; this one is BGA's own sign-in page. */
@@ -52,6 +57,8 @@ export interface DirectTransportOptions {
   /** The largest response body read; a bigger one is a ResponseTooLargeError. */
   maxBodyBytes?: number;
   now?: () => number;
+  /** Where the signed-in cookies are kept between restarts; absent or null keeps them in memory only. */
+  persistence?: SyncStatePersistence<PersistedCookieSession<StoredJar>> | null;
 }
 
 const CRED_HINT = 'Check BGA_USERNAME / BGA_PASSWORD (your Board Game Arena sign-in) and restart the server.';
@@ -83,6 +90,11 @@ export class DirectTransport implements BgaTransport {
   private signingIn: Promise<void> | undefined;
   /** A sign-in failure that must not be retried, and until when (Infinity: until restart). */
   private blocked: { error: BgaLoginError; until: number } | undefined;
+  private readonly persistence: SyncStatePersistence<PersistedCookieSession<StoredJar>> | null;
+  /** The saved session is read once per process; after that memory is the truth. */
+  private restored = false;
+  /** The jar as last saved, so an unchanged one is not written again. */
+  private savedJar = '';
 
   constructor(opts: DirectTransportOptions) {
     this.creds = opts.credentials;
@@ -91,6 +103,7 @@ export class DirectTransport implements BgaTransport {
     this.maxBodyBytes = opts.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
     this.now = opts.now ?? Date.now;
     this.userAgent = `boardgamearena-mcp/${opts.version}`;
+    this.persistence = opts.persistence ?? null;
   }
 
   /** Nothing to start: the first request signs in. */
@@ -109,6 +122,8 @@ export class DirectTransport implements BgaTransport {
   /** The session was lost (the client saw a signed-out page): sign in again. */
   async reauthenticate(): Promise<void> {
     this.signedIn = false;
+    // The saved session is the one that just failed: never read it back.
+    this.forget();
     await this.ensureSignedIn();
   }
 
@@ -118,6 +133,7 @@ export class DirectTransport implements BgaTransport {
       this.blocked = undefined;
     }
     if (this.signedIn) return;
+    if (this.restore()) return;
     this.signingIn ??= this.signIn().finally(() => {
       this.signingIn = undefined;
     });
@@ -130,6 +146,7 @@ export class DirectTransport implements BgaTransport {
       if (extractUserId(page.body) !== undefined) {
         // The cookies already hold a signed-in session.
         this.signedIn = true;
+        this.save();
         return;
       }
       const token = extractRequestToken(page.body);
@@ -170,6 +187,7 @@ export class DirectTransport implements BgaTransport {
       const d = env.data ?? {};
       if (d.success === true) {
         this.signedIn = true;
+        this.save();
         return;
       }
       const waitUntil = Number(d.wait_until);
@@ -200,7 +218,51 @@ export class DirectTransport implements BgaTransport {
 
   private block(error: BgaLoginError, until: number): never {
     this.blocked = { error, until };
+    this.forget();
     throw error;
+  }
+
+  /** Start from the session an earlier process saved, at most once per process. */
+  private restore(): boolean {
+    if (this.restored || !this.persistence) return false;
+    this.restored = true;
+    const rec = this.persistence.load();
+    if (!rec) return false;
+    this.jar.clear();
+    for (const [k, v] of Object.entries(rec.session.cookies)) this.jar.set(k, v);
+    this.origin = rec.session.origin;
+    this.savedJar = this.jarText();
+    this.signedIn = true;
+    return true;
+  }
+
+  private jarText(): string {
+    return JSON.stringify([...this.jar]);
+  }
+
+  /** Save the signed-in jar when it changed. A failed write is reported, never fatal. */
+  private save(): void {
+    this.restored = true;
+    if (!this.persistence || !this.signedIn) return;
+    const text = this.jarText();
+    if (text === this.savedJar) return;
+    try {
+      this.persistence.save({ session: { cookies: Object.fromEntries(this.jar), origin: this.origin }, sessionAt: this.now() });
+      this.savedJar = text;
+    } catch (err) {
+      reportCacheWriteFailure(err);
+    }
+  }
+
+  /** Delete the saved session, so one that failed is never read back. */
+  private forget(): void {
+    this.restored = true;
+    this.savedJar = '';
+    try {
+      this.persistence?.clear();
+    } catch (err) {
+      reportCacheWriteFailure(err);
+    }
   }
 
   /** One request, following redirects within boardgamearena.com and keeping the cookies they set. */
@@ -230,6 +292,8 @@ export class DirectTransport implements BgaTransport {
         },
       );
       mergeSetCookies(this.jar, res.headers);
+      // BGA may rotate a cookie mid-session: keep the saved copy current.
+      if (this.signedIn) this.save();
       const location = res.headers.get('location');
       if (res.status >= 300 && res.status < 400 && location) {
         if (hop >= MAX_REDIRECTS) throw new BgaApiError(`Board Game Arena redirected more than ${MAX_REDIRECTS} times.`);
