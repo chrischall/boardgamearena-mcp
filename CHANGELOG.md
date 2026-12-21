@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1](https://github.com/chrischall/boardgamearena-mcp/compare/v0.5.0...v0.5.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **auth:** keep the sign-in across restarts instead of signing in each time ([#63](https://github.com/chrischall/boardgamearena-mcp/issues/63)) ([f789b4e](https://github.com/chrischall/boardgamearena-mcp/commit/f789b4e947c30de4a9134dbc02fde05085bb0144))
+* **deps:** bump @modelcontextprotocol/server from 2.4.0 to 2.5.0 in the production-dependencies group ([#61](https://github.com/chrischall/boardgamearena-mcp/issues/61)) ([17a2e0c](https://github.com/chrischall/boardgamearena-mcp/commit/17a2e0c323485c93220d57eb5e19d761018ee02d))
+
 ## [0.5.0](https://github.com/chrischall/boardgamearena-mcp/compare/v0.4.0...v0.5.0) (2026-12-11)
 
 
