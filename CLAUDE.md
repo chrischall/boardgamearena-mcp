@@ -28,8 +28,11 @@ generic reads and a generic action tool.
   `{username, password, remember_me, request_token}` plus `X-Request-Token`. The apex
   302s to `en.boardgamearena.com`, which the transport pins. A wrong password
   (`data.failed`) is FINAL for the process and a lockout (`data.wait_until`) is held
-  until it ends: BGA locks after 3 wrong attempts, so never add a retry. Cookies stay
-  in memory. In direct mode, a session page without a positive user id makes the
+  until it ends: BGA locks after 3 wrong attempts, so never add a retry. The signed-in
+  cookies and pinned host are saved (`src/session-cache.ts`: 0600 under
+  `MCP_DATA_DIR`/`HOME`, bound to a salted digest of username + password, read once per
+  process), so a restart does not post the password; `reauthenticate()` and a rejected
+  password clear the file. In direct mode, a session page without a positive user id makes the
   client call `transport.reauthenticate()` once. The password is never logged, put in
   an error, or returned. Verified live 2026-12-02 (the owner's account: sign-in, then the
   session page and a table-list XHR over the direct session).

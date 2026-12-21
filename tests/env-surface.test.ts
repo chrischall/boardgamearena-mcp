@@ -14,6 +14,8 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const EXPECTED: Record<string, boolean> = {
   BGA_USERNAME: false,
   BGA_PASSWORD: false,
+  BGA_SESSION_CACHE: false,
+  BGA_SESSION_FILE: false,
   BGA_WS_PORT: false,
   BGA_PLUGINS_DIR: false,
 };

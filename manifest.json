@@ -36,6 +36,8 @@
       "env": {
         "BGA_USERNAME": "${user_config.bga_username}",
         "BGA_PASSWORD": "${user_config.bga_password}",
+        "BGA_SESSION_CACHE": "${user_config.bga_session_cache}",
+        "BGA_SESSION_FILE": "${user_config.bga_session_file}",
         "BGA_WS_PORT": "${user_config.ws_port}",
         "BGA_PLUGINS_DIR": "${user_config.plugins_dir}"
       }
@@ -65,6 +67,18 @@
       "description": "Your Board Game Arena password (Google, Apple or Facebook sign-ins must set a password in BGA first). A wrong password is not retried, to avoid BGA's 3-attempt lockout.",
       "required": false,
       "sensitive": true
+    },
+    "bga_session_cache": {
+      "type": "string",
+      "title": "Session cache (optional)",
+      "description": "Set to false to keep the sign-in in memory only and sign in again on every process start. Defaults to enabled.",
+      "required": false
+    },
+    "bga_session_file": {
+      "type": "string",
+      "title": "Session cache file (optional)",
+      "description": "Absolute path for the saved sign-in. Defaults to $MCP_DATA_DIR/.boardgamearena-mcp/session.json (else under $HOME).",
+      "required": false
     },
     "ws_port": {
       "type": "string",

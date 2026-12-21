@@ -50,15 +50,30 @@ env:
     required: false
     help: >-
       Override the fetchproxy WebSocket port (default 37149).
+  - name: BGA_SESSION_CACHE
+    required: false
+    help: >-
+      Set to false to keep the BGA sign-in in memory only, so every process
+      start signs in again. Default on: the session cookies are saved under
+      the data dir, bound to the login that made them, and never with the
+      password.
+  - name: BGA_SESSION_FILE
+    required: false
+    help: >-
+      Absolute path for the saved sign-in. Defaults to
+      $MCP_DATA_DIR/.boardgamearena-mcp/session.json.
   - name: BGA_PLUGINS_DIR
     required: false
     help: >-
       Directory of game plugins (.js/.mjs) to load at startup, on top of the
       built-in games (default ~/.boardgamearena-mcp/plugins). A plugin for a
       built-in game replaces it.
-# No `state` block: hosted, nothing needs to persist. The BGA session cookies
-# live in memory and one sign-in rebuilds them after a cold start. (Only the
-# local bridge fallback keeps files, its fetchproxy identity under $HOME.)
+state:
+  dataDir: true
+  reason: >-
+    The BGA session cookies are saved here (BGA_SESSION_CACHE), so a cold start
+    reuses the sign-in instead of posting the password again: BGA locks
+    sign-in after three wrong attempts, and fewer password posts is safer.
 egress:
   allow:
     # Only hosts the SERVER process dials. Matching is exact, so every redirect
