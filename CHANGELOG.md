@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.2](https://github.com/chrischall/boardgamearena-mcp/compare/v0.5.1...v0.5.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.1 ([#71](https://github.com/chrischall/boardgamearena-mcp/issues/71)) ([f534b30](https://github.com/chrischall/boardgamearena-mcp/commit/f534b3096e9369db84f840369d602e8db619cc72))
+* **deps:** bump the production-dependencies group with 2 updates ([#69](https://github.com/chrischall/boardgamearena-mcp/issues/69)) ([33b99a4](https://github.com/chrischall/boardgamearena-mcp/commit/33b99a4ce43530b24089cedbe4b5256fc46aa012))
+
 ## [0.5.1](https://github.com/chrischall/boardgamearena-mcp/compare/v0.5.0...v0.5.1) (2026-12-21)
 
 
